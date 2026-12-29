@@ -1,0 +1,113 @@
+// Source-independent adapter for licensed/owned embedded VOD.
+// It performs no network access and has no access to account credentials.
+// The parent must bind a new instance to the currently selected video and
+// supply callbacks from its active player model. Never reuse an iframe/session.
+const EVENTS = new Set(['play', 'pause', 'seeked', 'ended', 'timeupdate']);
+const JUMPS = new Set([-30, -10, 10, 30]);
+const MAX_DURATION_SECONDS = 48 * 60 * 60;
+const COMPLETION_TOLERANCE_MS = 1000;
+
+export function createPlaybackBridge({
+  origin, frameWindow, videoId, device, isActive, callbacks, seekToSeconds,
+}) {
+  const url = new URL(origin);
+  if (url.protocol !== 'https:' || url.origin !== origin || !frameWindow ||
+      !Number.isSafeInteger(videoId) || videoId <= 0 ||
+      typeof device !== 'string' || !device ||
+      typeof isActive !== 'function' ||
+      !['timeChanged', 'seek', 'pausedChanged', 'ended'].every(
+        name => typeof callbacks?.[name] === 'function') ||
+      (seekToSeconds !== undefined && typeof seekToSeconds !== 'function')) {
+    throw new TypeError('Expected an HTTPS origin, bound video, active session guard and player callbacks');
+  }
+
+  let closed = false, completed = false, paused = null;
+  let timeMs = null, durationMs = null, pendingSeek = false;
+
+  function active() { return !closed && !completed && isActive() === true; }
+
+  function publishTime(time, duration) {
+    // Core's normal TimeChanged events must not go backwards.
+    // Wait for explicit seeked telemetry before accepting a backward jump.
+    if (timeMs !== null && time < timeMs) return false;
+    if (time !== timeMs || duration !== durationMs) {
+      callbacks.timeChanged(time, duration, device);
+      timeMs = time;
+      durationMs = duration;
+    }
+    return true;
+  }
+
+  function receive(event) {
+    if (!active() || event?.origin !== origin ||
+        event.source !== frameWindow || event.data?.type !== 'PLAYER_EVENT') return false;
+    const d = event.data.data;
+    if (!d || d.video_id !== videoId || !EVENTS.has(d.event) ||
+        typeof d.currentTime !== 'number' || typeof d.duration !== 'number' ||
+        !Number.isFinite(d.currentTime) || !Number.isFinite(d.duration) ||
+        d.duration <= 0 || d.duration > MAX_DURATION_SECONDS ||
+        d.currentTime < 0 || d.currentTime > d.duration) return false;
+
+    const time = Math.round(d.currentTime * 1000);
+    const duration = Math.round(d.duration * 1000);
+    if (duration <= 0) return false;
+
+    if (d.event === 'seeked') {
+      callbacks.seek(time, duration, device);
+      timeMs = time;
+      durationMs = duration;
+      pendingSeek = false;
+      return true;
+    }
+    if (d.event === 'ended') {
+      // Do not mark the wrong episode watched or trust premature end reports.
+      if (duration - time > COMPLETION_TOLERANCE_MS ||
+          (timeMs !== null && time < timeMs)) return false;
+      publishTime(time, duration);
+      callbacks.ended();
+      completed = true;
+      pendingSeek = false;
+      return true;
+    }
+    const accepted = publishTime(time, duration);
+    if (d.event === 'play' || d.event === 'pause') {
+      const nextPaused = d.event === 'pause';
+      if (paused !== nextPaused) {
+        callbacks.pausedChanged(nextPaused);
+        paused = nextPaused;
+      }
+      return true;
+    }
+    return accepted;
+  }
+
+  function requestJump(delta) {
+    // The host may pass a command ONLY if the authorized player documents it.
+    // Never use postMessage guessing, DOM injection, stream rewriting or reload.
+    if (!canJump() || !JUMPS.has(delta)) return false;
+    const target = Math.max(0, Math.min(durationMs, timeMs + delta * 1000)) / 1000;
+    pendingSeek = true;
+    try {
+      // Contract: synchronously accepts/rejects the command. Actual position is
+      // acknowledged only by a real seeked event from the authenticated frame.
+      if (seekToSeconds(target) !== true) { pendingSeek = false; return false; }
+      return true;
+    } catch (error) {
+      pendingSeek = false;
+      throw error;
+    }
+  }
+  function canJump() {
+    return active() && typeof seekToSeconds === 'function' &&
+      timeMs !== null && durationMs !== null && !pendingSeek;
+  }
+
+  return Object.freeze({
+    receive, requestJump, canJump,
+    // If the provider reports command failure or a timeout, unlock the UI.
+    // Do not fabricate a new time or attempt a hidden fallback.
+    cancelPendingSeek() { pendingSeek = false; },
+    snapshot() { return Object.freeze({ timeMs, durationMs, paused, pendingSeek, completed }); },
+    close() { closed = true; pendingSeek = false; },
+  });
+}
