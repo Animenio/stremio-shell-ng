@@ -23,7 +23,7 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
     const liveSelectionRef = React.useRef(null);
     const [state, setState] = React.useState(null);
     const [error, setError] = React.useState(false);
-    const [frameSource] = React.useState(() => demoFrameUrl(fixture, player.libraryItem));
+    const [frameSource] = React.useState(() => demoFrameUrl(fixture, player.libraryItem, player.selected.stream));
     // Layout-phase guard is updated before attaching or receiving events from
     // the frame. The parent unmounts this frame as soon as the route changes.
     React.useLayoutEffect(() => {

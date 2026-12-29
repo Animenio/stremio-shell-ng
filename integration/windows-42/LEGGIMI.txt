@@ -6,7 +6,9 @@ HELLOVIEW 4.2 — BUILD SPERIMENTALE WINDOWS x64 / SOLO OSPITE
 3. Il frontend Stremio Web originale, compilato dal commit GPL-2.0
    6396c4ca9a843a27a15459abc8bcca665d8f59b8, viene caricato in una WebView2
    isolata con un proprio profilo locale.
-4. Usare "Film di prova", "S1 E1", "S1 E2". Riprodurre il video originale
+4. Usare "Film di prova", "S1 E1", "S1 E2". Il client legge la risposta stream
+   dell’addon e seleziona il suo externalUrl, senza costruire un link alternativo.
+   Riprodurre il video originale
    (75 secondi, senza audio) con i controlli del player interno.
    Mettere in pausa, spostare la barra e tornare indietro.
    Rientrare nel contenuto e confrontare il punto di ripresa.

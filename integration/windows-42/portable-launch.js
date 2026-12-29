@@ -15,7 +15,14 @@ if (location.origin === 'https://helloview-app.test') {
         if (!response.ok) throw new Error('Demo non disponibile');
         const manifest = await response.json();
         if (manifest.id !== 'com.eugenio.helloview.native.demo') throw new Error('Manifest inatteso');
-        const stream = { name: 'HelloView Native Demo — MP4', url: origin + '/demo-media/' + clip + '.mp4' };
+        const streamResponse = await fetch(origin + '/stream/' + type + '/' + encodeURIComponent(videoId) + '.json', { credentials: 'omit', redirect: 'error' });
+        if (!streamResponse.ok) throw new Error('Sorgente demo non disponibile');
+        const result = await streamResponse.json();
+        const expected = origin + '/adapter-demo/player?clip=' + clip + '&startAt=0';
+        const stream = result.streams?.find(s => s.externalUrl === expected && !s.url && !s.infoHash && !s.ytId && !s.playerFrameUrl && !s.androidTvUrl && !s.tizenUrl && !s.webosUrl);
+        if (!stream) throw new Error('Link incorporato non restituito dall’addon');
+        // Use the actual externalUrl stream object returned by the addon,
+        // not an independently constructed playback link.
         // Same addon action as the normal Stremio addon UI. In a separate
         // guest profile only; no account or credential operations here.
         await window.core.dispatch({

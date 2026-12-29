@@ -14,6 +14,28 @@ const sha = createHash('sha256').update(original).digest('hex');
 if (sha !== '8327109724bdb491b15592ade994ccb81e906ac7539acfb0c9a1340c442ec1a9') {
   throw new Error('Unexpected upstream Player.js; use pinned upstream commit, fresh checkout');
 }
+const streamPlayPath = resolve(root, 'src/routes/Details/Streams/useStreamPlay.ts');
+const streamPlayOriginal = readFileSync(streamPlayPath);
+if (createHash('sha256').update(streamPlayOriginal).digest('hex') !== '01e445323d10693475c48ff53ddba12412b20cebb8c17999a7b9f8bfdf9fdd8d') {
+  throw new Error('Unexpected upstream useStreamPlay; use pinned upstream commit, fresh checkout');
+}
+let streamPlay = streamPlayOriginal.toString('utf8');
+function replaceStreamHook(from, to) {
+  if (streamPlay.split(from).length !== 2) throw new Error('Cannot patch stream click hook');
+  streamPlay = streamPlay.replace(from, to);
+}
+replaceStreamHook("import useToast from 'stremio/common/Toast/useToast';",
+  "import useToast from 'stremio/common/Toast/useToast';\nimport { externalEmbedRoute } from '../../Player/helloview-readonly/demo-selection.mjs';");
+replaceStreamHook("    const deepLinks = stream?.deepLinks;",
+  "    const deepLinks = stream?.deepLinks;\n    const embeddedHref = externalEmbedRoute(stream, videoId);");
+replaceStreamHook("        const externalPlayer = deepLinks?.externalPlayer;",
+  "        if (embeddedHref) return { href: embeddedHref, target: undefined, download: undefined, external: false };\n        const externalPlayer = deepLinks?.externalPlayer;");
+replaceStreamHook("    }, [deepLinks, platform.name, serverOffline]);",
+  "    }, [deepLinks, platform.name, serverOffline, embeddedHref]);");
+replaceStreamHook("        if (playerType !== null) {",
+  "        if (playerType !== null && !embeddedHref) {");
+replaceStreamHook("stream, toast, onPlay, serverOffline, t]);",
+  "stream, toast, onPlay, serverOffline, embeddedHref, t]);");
 const oldExport = 'module.exports = withCoreSuspender(Player, PlayerFallback);';
 const source = original.toString('utf8');
 if (source.split(oldExport).length !== 2) throw new Error('Cannot patch Player route');
@@ -28,4 +50,5 @@ for (const name of ['host-session.mjs','playback-bridge.mjs']) {
 }
 writeFileSync(playerPath, source.replace(oldExport,
   "const withHelloViewReadOnly = require('./ReadOnlyEmbeddedPlayer');\nmodule.exports = withCoreSuspender(withHelloViewReadOnly(Player), PlayerFallback);"));
-console.log('Pinned Player route patched; all other stream routes retain native playback.');
+writeFileSync(streamPlayPath, streamPlay);
+console.log('Pinned Player route and first-party external-link click hook patched; other streams unchanged.');

@@ -76,3 +76,21 @@ resume on an independent device. Event ordering during forward seeking also
 requires runtime verification; a delayed timeupdate before seeked must not
 incorrectly mark a video watched. The earlier confirmed native demo account
 test does not establish synchronization of this new embedded path.
+
+## 4.2 externalUrl direct handoff
+
+The pinned Details stream-selection hook now recognizes only the exact
+first-party demo `externalUrl` with its corresponding Core-generated player
+deep link, addon manifest identity, and selected movie/episode. It uses
+the existing internal player route, not a browser target, and does not
+mark the item watched just because the external link was clicked. The
+read-only overlay checks the active model again and loads the original
+`selected.stream.externalUrl`, with only the first-party documented
+`startAt` resume parameter adjusted when needed. The Windows guest toolbar
+reads the actual addon HTTP stream response and selects that external link.
+The prior MP4 path remains supported in the overlay. Other external links
+remain unchanged outside the restricted portable guest build.
+
+The runtime smoke must now verify the exact externalUrl in the real Core
+selection and forward/backward seek plus resume. No VixSrc media is enabled;
+no extraction, transcoding, scraping or account login takes place.

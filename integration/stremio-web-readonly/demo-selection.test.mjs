@@ -62,3 +62,28 @@ test('resume uses matching account item and episode only, and bounds the frame U
   assert.equal(new URL(demoFrameUrl(f,{...player.libraryItem,state:{video_id:f.videoId,timeOffset:90000}})).searchParams.get('startAt'),'74.900');
   assert.throws(()=>demoFrameUrl({...f,clip:'https://other.example'},null),TypeError);
 });
+
+test('existing externalUrl is routed internally only with exact original content and both addon identities', async()=>{
+  const {externalEmbedRoute}=await import('./demo-selection.mjs');
+  for(const [type,episode] of [['movie',1],['series',1],['series',2]]) {
+    const {params,player,f:mp4}=fixture(type,episode);
+    const externalUrl=ORIGIN+'/adapter-demo/player?clip='+mp4.clip+'&startAt=0';
+    const href='#/player/'+['encoded',MANIFEST,MANIFEST,params.type,params.id,params.videoId].map(encodeURIComponent).join('/');
+    const stream={externalUrl,deepLinks:{player:href,externalPlayer:{web:externalUrl}}};
+    const f=identifyDemo(params,stream);
+    assert.equal(f.kind,'external');
+    assert.equal(externalEmbedRoute(stream,params.videoId),href);
+    assert.equal(externalEmbedRoute(stream,'other'),null);
+    assert.equal(externalEmbedRoute({...stream,externalUrl:externalUrl.replace('startAt=0','startAt=50')},params.videoId),null);
+    assert.equal(externalEmbedRoute({...stream,deepLinks:{player:href.replace(encodeURIComponent(MANIFEST),encodeURIComponent('https://other.example/manifest.json'))}},params.videoId),null);
+    assert.equal(externalEmbedRoute({...stream,deepLinks:{player:'https://other.example/'}},params.videoId),null);
+    assert.equal(externalEmbedRoute({...stream,deepLinks:{player:href,externalPlayer:{web:'https://other.example/'}}},params.videoId),null);
+    assert.equal(externalEmbedRoute({...stream,infoHash:'a'},params.videoId),null);
+    assert.equal(activeDemo(player,f,true),null);
+    const externalPlayer={...player,selected:{...player.selected,stream}};
+    assert.equal(activeDemo(externalPlayer,f,true),f.key);
+    assert.equal(demoFrameUrl(f,null,stream),externalUrl);
+    assert.equal(demoFrameUrl(f,player.libraryItem,stream),externalUrl.replace('startAt=0','startAt=23.456'));
+    assert.throws(()=>demoFrameUrl(f,player.libraryItem,{}),TypeError);
+  }
+});

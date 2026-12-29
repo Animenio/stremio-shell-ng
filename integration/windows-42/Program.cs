@@ -183,6 +183,9 @@ internal sealed class HostWindow : Form
     {
         await OpenFixture(key);
         var frame = await DemoFrame(clip);
+        string expectedLink = FixtureOrigin + "/adapter-demo/player?clip=" + clip + "&startAt=0";
+        await web.CoreWebView2.ExecuteScriptAsync("window.__hvExternalSelected=null;window.core.getState('player').then(p=>window.__hvExternalSelected=p.selected?.stream?.externalUrl=== " + json.Serialize(expectedLink) + ");true");
+        await WaitFor(async () => await web.CoreWebView2.ExecuteScriptAsync("window.__hvExternalSelected===true") == "true", 15, "Core selection did not preserve the addon externalUrl");
         await WaitFor(async () => await frame.ExecuteScriptAsync("Boolean(document.getElementById('video')?.readyState>=1)") == "true", 40, "Video metadata not loaded");
         // Script is limited to the owned fixture in the test-only build. Check
         // origin, path and clip inside the execution context again.
