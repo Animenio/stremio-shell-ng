@@ -1,0 +1,109 @@
+name: HelloView 4.2 - portable Windows guest runtime
+
+on:
+  push:
+    branches: [helloview-v4.2-sync-foundation]
+    paths:
+      - 'integration/windows-42/**'
+      - 'integration/stremio-web-readonly/**'
+      - 'integration/authorized-embed/**'
+      - '.github/workflows/helloview-42-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: helloview
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test bridge and regression
+        working-directory: helloview
+        run: node --test integration/authorized-embed/*.test.mjs integration/stremio-web-readonly/*.test.mjs tests/helloview_demo.test.cjs
+      - uses: actions/checkout@v6
+        with:
+          repository: Stremio/stremio-web
+          ref: 6396c4ca9a843a27a15459abc8bcca665d8f59b8
+          path: upstream
+          persist-credentials: false
+      - name: Apply source overlays
+        run: |
+          node helloview/integration/stremio-web-readonly/apply.mjs upstream
+          node helloview/integration/windows-42/prepare-portable.mjs upstream
+      - name: Build frontend
+        working-directory: upstream
+        run: |
+          npm install -g pnpm@11.8.0
+          pnpm install --frozen-lockfile
+          pnpm run build --env SERVICE_WORKER_DISABLED=true
+      - name: Stage upstream license and pinned source reference
+        run: |
+          cp upstream/LICENSE* upstream/build/
+          printf '%s\n' 'https://github.com/Stremio/stremio-web/tree/6396c4ca9a843a27a15459abc8bcca665d8f59b8' > upstream/build/UPSTREAM-SOURCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helloview42-frontend-stage
+          path: upstream/build/
+          include-hidden-files: true
+          retention-days: 2
+
+  windows:
+    needs: frontend
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: helloview42-frontend-stage
+          path: web
+      - name: Compile test host and release host
+        shell: pwsh
+        run: |
+          dotnet build integration/windows-42/HelloView42.csproj -c Debug -o smoke
+          dotnet build integration/windows-42/HelloView42.csproj -c Release -o package
+          Copy-Item web smoke/web -Recurse
+      - name: Actual WebView2 and Stremio Core guest playback test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Join-Path $PWD 'smoke/HelloView42.exe') -ArgumentList '--smoke' -WorkingDirectory (Join-Path $PWD 'smoke') -PassThru -RedirectStandardOutput smoke/stdout.log -RedirectStandardError smoke/stderr.log
+          if (-not $p.WaitForExit(360000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw 'Guest runtime test timed out' }
+          Get-Content smoke/stdout.log
+          Get-Content smoke/stderr.log
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path smoke/stdout.log -Pattern 'HELLOVIEW42_CORE_SMOKE_PASS' -Quiet)) { throw 'Real guest playback/progress test failed' }
+      - name: Stage validated unsigned package
+        shell: pwsh
+        run: |
+          Copy-Item web package/web -Recurse
+          Copy-Item integration/windows-42/LEGGIMI.txt package/
+          New-Item -ItemType Directory -Force package/source | Out-Null
+          Copy-Item integration/windows-42 package/source/windows-42 -Recurse
+          Copy-Item integration/stremio-web-readonly package/source/stremio-web-readonly -Recurse
+          Copy-Item integration/authorized-embed package/source/authorized-embed -Recurse
+          Get-ChildItem package -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring((Join-Path $PWD 'package').Length + 1)
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $relative"
+          } | Set-Content package/SHA256SUMS.txt -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HelloView-4.2-Guest-Windows-x64
+          path: package/
+          include-hidden-files: true
+          retention-days: 7
+      - name: Smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: helloview42-guest-test-logs
+          path: smoke/*.log
+          if-no-files-found: ignore
+          retention-days: 7
