@@ -1,5 +1,5 @@
-//! Experimental, unprivileged WebView2 player for HelloView's generated test clips.
-//! No Stremio IPC, arbitrary URL input, stream inspection, or provider-specific code.
+//! Isolated WebView2 adapter for HelloView's original synthetic player fixtures.
+//! Only a fixed iframe origin and validated playback events; no Stremio IPC or arbitrary URLs.
 
 mod progress;
 
@@ -17,13 +17,61 @@ use std::{
 use webview2::{Controller, EnvironmentBuilder, MoveFocusReason, PermissionState};
 use winapi::{shared::windef::HWND, um::winuser::GetClientRect};
 
-const TITLE: &str = "HelloView 4.0 - WebView2 demo";
+const TITLE: &str = "HelloView 4.1 - WebView2 adapter demo";
 const PAGE: &str = include_str!("player.html");
 const SCRIPT: &str = include_str!("player.js");
 
 fn allow_navigation(uri: &str) -> bool {
     // NavigateToString uses about:blank. No other document is ever loaded.
     uri == "about:blank"
+}
+
+fn allow_frame_navigation(uri: &str) -> bool {
+    // Initial empty frame is expected. All non-blank navigations must match the
+    // exact public fixture path and the two bounded, allowlisted query fields.
+    if uri == "about:blank" {
+        return true;
+    }
+    let Ok(url) = url::Url::parse(uri) else {
+        return false;
+    };
+    if url.scheme() != "https"
+        || url.host_str() != Some("helloview-native-demo.onrender.com")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/adapter-demo/player"
+    {
+        return false;
+    }
+    let mut clip = false;
+    let mut start = false;
+    for (key, value) in url.query_pairs() {
+        match key.as_ref() {
+            "clip" if !clip && matches!(value.as_ref(), "movie" | "episode-1" | "episode-2") => {
+                clip = true;
+            }
+            "startAt" if !start => {
+                let parts: Vec<&str> = value.split('.').collect();
+                let valid = (parts.len() == 1 || parts.len() == 2)
+                    && (1..=2).contains(&parts[0].len())
+                    && parts.iter().all(|part| {
+                        !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
+                    })
+                    && (parts.len() == 1 || parts[1].len() <= 3)
+                    && value
+                        .parse::<f64>()
+                        .is_ok_and(|seconds| (0.0..=75.0).contains(&seconds));
+                if !valid {
+                    return false;
+                }
+                start = true;
+            }
+            _ => return false,
+        }
+    }
+    clip && start
 }
 
 fn demo_page(saved: Progress) -> String {
@@ -63,7 +111,7 @@ impl ProgressSync {
         self.pending.set(true);
         let sync = self.clone();
         let script = if closing {
-            "(() => { document.querySelector('video')?.pause(); if(document.fullscreenElement) document.exitFullscreen(); return window.helloViewProgressSnapshot?.() ?? null; })()"
+            "(() => { if(document.fullscreenElement) document.exitFullscreen(); return window.helloViewSuspend?.() ?? null; })()"
         } else {
             "window.helloViewProgressSnapshot?.() ?? null"
         };
@@ -120,7 +168,12 @@ fn configure(
         }
         Ok(())
     })?;
-    webview.add_frame_navigation_starting(|_, event| event.put_cancel(true))?;
+    webview.add_frame_navigation_starting(|_, event| {
+        if !allow_frame_navigation(&event.get_uri()?) {
+            event.put_cancel(true)?;
+        }
+        Ok(())
+    })?;
     webview.add_new_window_requested(|_, event| event.put_handled(true))?;
     webview.add_permission_requested(|_, event| event.put_state(PermissionState::Deny))?;
 
@@ -162,7 +215,7 @@ impl DemoWindow {
         let data_dir = dirs::data_local_dir()
             .context("Local application data directory is unavailable")?
             .join("HelloView4");
-        let profile = data_dir.join("WebView2Demo");
+        let profile = data_dir.join("WebView2Adapter41");
         std::fs::create_dir_all(&profile).context("Cannot create isolated WebView2 data folder")?;
         let store = ProgressStore::open(data_dir.join("playback-progress.json"));
         let saved = store.seed();
@@ -281,6 +334,13 @@ impl DemoWindow {
         }
         if let Some(controller) = self.controller.get() {
             controller.move_focus(MoveFocusReason::Programmatic).ok();
+            if let Ok(webview) = controller.get_webview() {
+                if webview.get_source().is_ok_and(|uri| allow_navigation(&uri)) {
+                    webview
+                        .execute_script("window.helloViewResume?.()", |_| Ok(()))
+                        .ok();
+                }
+            }
         }
     }
 }
@@ -296,7 +356,7 @@ impl Drop for DemoWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::{allow_navigation, demo_page, Progress};
+    use super::{allow_frame_navigation, allow_navigation, demo_page, Progress};
 
     #[test]
     fn only_bundled_document_can_navigate() {
@@ -311,6 +371,32 @@ mod tests {
         ] {
             assert!(!allow_navigation(uri));
         }
+    }
+
+    #[test]
+    fn frame_navigation_only_permits_exact_synthetic_fixture_urls() {
+        let prefix = "https://helloview-native-demo.onrender.com/adapter-demo/player?";
+        assert!(allow_frame_navigation("about:blank"));
+        assert!(allow_frame_navigation(&format!(
+            "{prefix}clip=episode-2&startAt=31.125"
+        )));
+        for query in [
+            "clip=movie&startAt=-1",
+            "clip=movie&startAt=76",
+            "clip=movie&startAt=1e1",
+            "clip=movie&startAt=1&startAt=0",
+            "clip=movie&startAt=0&url=https://example.com",
+            "clip=constructor&startAt=0",
+            "clip=movie&startAt=0#fragment",
+        ] {
+            assert!(!allow_frame_navigation(&format!("{prefix}{query}")));
+        }
+        assert!(!allow_frame_navigation(
+            "https://example.com/adapter-demo/player?clip=movie&startAt=0"
+        ));
+        assert!(!allow_frame_navigation(
+            "https://helloview-native-demo.onrender.com/demo-media/movie.mp4"
+        ));
     }
 
     #[test]
@@ -330,10 +416,11 @@ mod tests {
     fn page_contains_only_intended_media_and_no_host_bridge() {
         let html = demo_page(Progress::default());
         assert!(html.contains("default-src 'none'"));
-        assert!(html.contains("media-src https://helloview-native-demo.onrender.com/demo-media/"));
-        assert!(html.contains("movie.mp4"));
-        assert!(html.contains("episode-1.mp4"));
-        assert!(html.contains("episode-2.mp4"));
+        assert!(html
+            .contains("frame-src https://helloview-native-demo.onrender.com/adapter-demo/player"));
+        assert!(html.contains("PLAYER_EVENT"));
+        assert!(html.contains("HV_DEMO_COMMAND"));
+        assert!(html.contains("allow-scripts allow-same-origin"));
         assert!(!html.contains("<!-- PLAYER_SCRIPT -->"));
         assert!(!html.contains("chrome.webview"));
         assert!(!html.contains("stremio_server_ipc_key"));

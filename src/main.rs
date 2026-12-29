@@ -84,7 +84,7 @@ fn main() {
         match stremio_app::helloview_demo::DemoWindow::new(true) {
             Ok(_demo) => nwg::dispatch_thread_events(),
             Err(error) => {
-                nwg::simple_message("HelloView 4.0", &error.to_string());
+                nwg::simple_message("HelloView 4.1", &error.to_string());
             }
         }
         return;

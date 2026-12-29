@@ -995,7 +995,7 @@ impl MainWindow {
         if sent {
             self.on_show();
         } else {
-            nwg::simple_message("HelloView 4.0", "The Stremio interface is not ready.");
+            nwg::simple_message("HelloView 4.1", "The Stremio interface is not ready.");
         }
     }
     fn on_install_helloview_native_demo(&self) {
@@ -1019,7 +1019,7 @@ impl MainWindow {
             Ok(window) => *demo = Some(window),
             Err(error) => {
                 drop(demo);
-                nwg::simple_message("HelloView 4.0", &error.to_string());
+                nwg::simple_message("HelloView 4.1", &error.to_string());
             }
         }
     }

@@ -3,7 +3,7 @@ name: Continuous integration
 on:
   pull_request:
   push:
-    branches-ignore: [helloview-v4-webview2]
+    branches-ignore: [helloview-v4-webview2, helloview-v4.1-adapter]
 
 jobs:
   test:
