@@ -83,7 +83,9 @@ impl DemoWindow {
             "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER",
         ] {
             if std::env::var_os(variable).is_some() {
-                return Err(anyhow!("Unsupported WebView2 environment override: {variable}"));
+                return Err(anyhow!(
+                    "Unsupported WebView2 environment override: {variable}"
+                ));
             }
         }
         // Use the ordinary Edge security defaults and a dedicated data directory.
