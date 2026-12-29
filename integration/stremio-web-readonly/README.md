@@ -5,13 +5,13 @@ own original controls. No command is sent to the iframe. A separate experimental
 Stremio Web frontend is necessary: the WebView2 standalone 4.1.1 console does
 not share the official active Player model.
 
-**Scope and status:** source-level integration and local unit tests. Only the
-user's existing, original, silent 75-second movie and episodes 1/2 are enabled.
-VixSrc and all other external providers are NOT enabled; no third-party films,
-music, streams, player pages, or credentials are fetched. Real use of a
-provider requires permission to embed the relevant content and a compatible
-documented telemetry contract. No production deployment or account test is
-performed by this overlay.
+**Scope and status:** the earlier demo-only design is retained below for
+historical reference; see the external-links branch section at the end for
+the current portable build. The current build routes the existing installed
+addon page using its original externalUrl, not synthetic video fixtures.
+No third-party media is fetched during development or CI, no soundtrack
+or film is included in the release, and actual compatibility and cloud
+synchronization remain unverified.
 
 ## Design
 
@@ -94,3 +94,26 @@ remain unchanged outside the restricted portable guest build.
 The runtime smoke must now verify the exact externalUrl in the real Core
 selection and forward/backward seek plus resume. No VixSrc media is enabled;
 no extraction, transcoding, scraping or account login takes place.
+
+## Branch 4.2 external links (ordinary embedded web pages)
+
+The portable external-link branch now uses the installed addon's manifest ID
+and exact transport, not a hardcoded test-item ID. It accepts the ordinary
+external page returned by the existing addon, including metadata from a
+different installed catalog, validates the requested episode against its
+path and uses the existing internal Player deep link. No URL is synthesized
+from a movie ID and no video or audio is downloaded, converted or extracted
+by the adapter. Only the documented resume parameter can be changed.
+
+The page's player events have an opaque numeric video_id. The adapter pins
+the first valid reported ID to its new, origin- and WindowProxy-bound
+session, then rejects mismatches. Stremio's own selected request determines
+the library/episode ID. A change to another title unmounts the frame.
+The host restricts remote frame navigation, popups and downloads. It does
+not circumvent the provider's embedding, network or access restrictions.
+
+The new build flow tests request/stream identity and event handling using
+data-only inputs, builds the frontend and Windows executable, and checks
+local startup without opening any remote player or testing any media.
+Successful actual playback, event compatibility and signed-in cloud
+synchronization are not established by this flow.

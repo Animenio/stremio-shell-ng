@@ -1,15 +1,16 @@
 // Copyright (C) 2026 HelloView contributors
 // SPDX-License-Identifier: GPL-2.0-only
-// This source overlay uses the real upstream Player model. Only the user's
-// explicitly allowed original silent demo is enabled. No credentials or
-// provider-side scripting, stream extraction, commands or direct account API.
+// This source overlay uses the upstream Player model, with the separate
+// existing-addon link path described in linked-selection.mjs. No credential
+// transfer, provider-side scripting, stream extraction or direct account API.
 const React = require('react');
 const { useParams } = require('react-router');
 const { useGoBack } = require('stremio-router');
-const { useCoreSuspender } = require('stremio/common');
+const { useCoreSuspender, useProfile } = require('stremio/common');
 const { useRouteActive } = require('stremio/common/useRouteFocused');
 const usePlayer = require('./usePlayer');
 const { identifyDemo, activeDemo, demoFrameUrl, ORIGIN } = require('./helloview-readonly/demo-selection.mjs');
+const { identifyLinked, activeLinked, linkedFrameUrl } = require('./helloview-readonly/linked-selection.mjs');
 const { bindAuthorizedPlayer } = require('./helloview-readonly/host-session.mjs');
 
 function clock(ms) {
@@ -23,7 +24,9 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
     const liveSelectionRef = React.useRef(null);
     const [state, setState] = React.useState(null);
     const [error, setError] = React.useState(false);
-    const [frameSource] = React.useState(() => demoFrameUrl(fixture, player.libraryItem, player.selected.stream));
+    const [frameSource] = React.useState(() => fixture.kind === 'linked'
+        ? linkedFrameUrl(fixture, player.libraryItem, player.selected.stream)
+        : demoFrameUrl(fixture, player.libraryItem, player.selected.stream));
     // Layout-phase guard is updated before attaching or receiving events from
     // the frame. The parent unmounts this frame as soon as the route changes.
     React.useLayoutEffect(() => {
@@ -36,7 +39,8 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
         const session = bindAuthorizedPlayer({
             eventTarget: window,
             frameWindow: frame.contentWindow,
-            origin: ORIGIN,
+            origin: fixture.origin || ORIGIN,
+            pinReportedVideoId: fixture.pinReportedVideoId === true,
             videoId: fixture.providerVideoId,
             selectionKey: fixture.key,
             getActiveSelection: () => liveSelectionRef.current,
@@ -55,7 +59,7 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
             window.clearTimeout(timer);
         };
         // One frame and a stable upstream callback set per mounted fixture.
-    }, [fixture, callbacks, frameSource]);
+    }, [fixture.key, callbacks, frameSource]);
     const received = state?.timeMs != null;
     return (
         <>
@@ -65,19 +69,19 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
             </span>
             <iframe ref={frameRef} title="Player incorporato HelloView"
                 sandbox="allow-scripts allow-same-origin"
-                allow="fullscreen" allowFullScreen referrerPolicy="no-referrer"
+                allow="fullscreen; autoplay" allowFullScreen referrerPolicy="no-referrer"
                 style={{ position: 'absolute', inset: '56px 0 0', width: '100%', height: 'calc(100% - 56px)', border: 0 }}
             />
         </>
     );
 }
 
-function ReadOnlyEmbeddedPlayer({ params, fixture }) {
+function ReadOnlyEmbeddedPlayer({ params, fixture, addons }) {
     const goBack = useGoBack();
     const routeActive = useRouteActive();
     const [player, , , timeChanged, seek, pausedChanged, ended] = usePlayer(params);
     const callbacks = React.useMemo(() => ({ timeChanged, seek, pausedChanged, ended }), [timeChanged, seek, pausedChanged, ended]);
-    const activeKey = activeDemo(player, fixture, routeActive);
+    const activeKey = fixture.kind === 'linked' ? activeLinked(player, fixture, routeActive, addons) : activeDemo(player, fixture, routeActive);
     return (
         <section style={{ position: 'fixed', inset: 0, background: '#101316', color: '#edf2f4', zIndex: 5 }}>
             <header style={{ height: 56, display: 'flex', alignItems: 'center', gap: 18, padding: '0 20px' }}>
@@ -97,8 +101,9 @@ function withHelloViewReadOnly(NativePlayer) {
             [stream, streamTransportUrl, metaTransportUrl, type, id, videoId]);
         const { decodeStream } = useCoreSuspender();
         const decoded = typeof stream === 'string' ? decodeStream(stream) : null;
-        const fixture = identifyDemo(params, decoded);
-        return fixture ? <ReadOnlyEmbeddedPlayer key={fixture.key} params={params} fixture={fixture} /> : <NativePlayer />;
+        const profile = useProfile();
+        const fixture = identifyLinked(params, decoded, profile.addons) ?? identifyDemo(params, decoded);
+        return fixture ? <ReadOnlyEmbeddedPlayer key={fixture.key} params={params} fixture={fixture} addons={profile.addons} /> : <NativePlayer />;
     };
 }
 

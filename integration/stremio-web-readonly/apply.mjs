@@ -25,9 +25,9 @@ function replaceStreamHook(from, to) {
   streamPlay = streamPlay.replace(from, to);
 }
 replaceStreamHook("import useToast from 'stremio/common/Toast/useToast';",
-  "import useToast from 'stremio/common/Toast/useToast';\nimport { externalEmbedRoute } from '../../Player/helloview-readonly/demo-selection.mjs';");
+  "import useToast from 'stremio/common/Toast/useToast';\nimport { externalEmbedRoute } from '../../Player/helloview-readonly/demo-selection.mjs';\nimport { linkedEmbedRoute } from '../../Player/helloview-readonly/linked-selection.mjs';\nimport { useProfile } from 'stremio/common';");
 replaceStreamHook("    const deepLinks = stream?.deepLinks;",
-  "    const deepLinks = stream?.deepLinks;\n    const embeddedHref = externalEmbedRoute(stream, videoId);");
+  "    const deepLinks = stream?.deepLinks;\n    const profile = useProfile();\n    const embeddedHref = linkedEmbedRoute(stream, videoId, profile.addons) ?? externalEmbedRoute(stream, videoId);");
 replaceStreamHook("        const externalPlayer = deepLinks?.externalPlayer;",
   "        if (embeddedHref) return { href: embeddedHref, target: undefined, download: undefined, external: false };\n        const externalPlayer = deepLinks?.externalPlayer;");
 replaceStreamHook("    }, [deepLinks, platform.name, serverOffline]);",
@@ -45,6 +45,7 @@ if (existsSync(component) || existsSync(directory)) throw new Error('Refusing to
 mkdirSync(directory);
 copyFileSync(resolve(here, 'ReadOnlyEmbeddedPlayer.js'), component);
 copyFileSync(resolve(here, 'demo-selection.mjs'), resolve(directory,'demo-selection.mjs'));
+copyFileSync(resolve(here, 'linked-selection.mjs'), resolve(directory,'linked-selection.mjs'));
 for (const name of ['host-session.mjs','playback-bridge.mjs']) {
   copyFileSync(resolve(here, '../authorized-embed', name), resolve(directory,name));
 }

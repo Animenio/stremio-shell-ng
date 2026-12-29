@@ -1,36 +1,25 @@
-// Fixed first-party fixtures only. Uses the public Core transport already
-// exposed by this pinned GPL Stremio Web frontend. No profile/token access.
-const manifestUrl = 'https://helloview-native-demo.onrender.com/manifest.json';
-const origin = new URL(manifestUrl).origin;
-const fixtures = Object.freeze({
-    movie: ['movie', 'helloview-demo:movie', 'helloview-demo:movie', 'movie'],
-    episode1: ['series', 'helloview-demo:series', 'helloview-demo:series:1:1', 'episode-1'],
-    episode2: ['series', 'helloview-demo:series', 'helloview-demo:series:1:2', 'episode-2']
-});
+// Connect the existing installed stream addon without changing any stream URL.
+// The service name below is the original repository's Render configuration.
+// Only manifest metadata is requested; no media is fetched by this helper.
+const manifestUrl = 'https://eugenio-vixsrc-addon.onrender.com/manifest.json';
+const addonId = 'com.eugenio.vixsrc';
+
 if (location.origin === 'https://helloview-app.test') {
-    window.helloViewOpenFixture = async key => {
-        if (!Object.hasOwn(fixtures, key) || !window.core) throw new Error('Invalid or unready fixture');
-        const [type, id, videoId, clip] = fixtures[key];
+    window.helloViewConnectAddon = async () => {
+        if (!window.core) throw new Error('Stremio Core non pronto');
+        const ctx = await window.core.getState('ctx');
+        if (ctx?.profile?.addons?.some(a => a.manifest?.id === addonId)) return 'already';
         const response = await fetch(manifestUrl, { credentials: 'omit', redirect: 'error' });
-        if (!response.ok) throw new Error('Demo non disponibile');
+        if (!response.ok) throw new Error('Manifest originale non raggiungibile');
         const manifest = await response.json();
-        if (manifest.id !== 'com.eugenio.helloview.native.demo') throw new Error('Manifest inatteso');
-        const streamResponse = await fetch(origin + '/stream/' + type + '/' + encodeURIComponent(videoId) + '.json', { credentials: 'omit', redirect: 'error' });
-        if (!streamResponse.ok) throw new Error('Sorgente demo non disponibile');
-        const result = await streamResponse.json();
-        const expected = origin + '/adapter-demo/player?clip=' + clip + '&startAt=0';
-        const stream = result.streams?.find(s => s.externalUrl === expected && !s.url && !s.infoHash && !s.ytId && !s.playerFrameUrl && !s.androidTvUrl && !s.tizenUrl && !s.webosUrl);
-        if (!stream) throw new Error('Link incorporato non restituito dall’addon');
-        // Use the actual externalUrl stream object returned by the addon,
-        // not an independently constructed playback link.
-        // Same addon action as the normal Stremio addon UI. In a separate
-        // guest profile only; no account or credential operations here.
+        if (manifest.id !== addonId ||
+            !manifest.types?.includes('movie') || !manifest.types?.includes('series') ||
+            !manifest.resources?.some(r => r === 'stream' || r?.name === 'stream'))
+            throw new Error('Manifest originale inatteso');
         await window.core.dispatch({
             action: 'Ctx',
             args: { action: 'InstallAddon', args: { manifest, transportUrl: manifestUrl, flags: {} } }
         });
-        const encoded = await window.core.encodeStream(stream);
-        if (typeof encoded !== 'string' || !encoded) throw new Error('Stream non codificato');
-        location.hash = '#/player/' + [encoded, manifestUrl, manifestUrl, type, id, videoId].map(encodeURIComponent).join('/');
+        return 'connected';
     };
 }

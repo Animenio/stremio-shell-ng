@@ -5,7 +5,7 @@ import { createPlaybackBridge } from './playback-bridge.mjs';
 // obtains its documented control capability and passes Stremio's existing
 // callbacks for the selected catalog item and episode. No user/account API.
 export function bindAuthorizedPlayer({
-  eventTarget, frameWindow, origin, videoId, device, selectionKey,
+  eventTarget, frameWindow, origin, videoId, device, selectionKey, pinReportedVideoId = false,
   getActiveSelection, callbacks, seekToSeconds, seekBySeconds,
   onStateChange = () => {}, onSeekTimeout = () => {},
   timeoutMs = 3000, setTimer = setTimeout, clearTimer = clearTimeout,
@@ -21,7 +21,7 @@ export function bindAuthorizedPlayer({
   let disposed = false, timer = null;
   const isActive = () => !disposed && getActiveSelection() === selectionKey;
   const bridge = createPlaybackBridge({
-    origin, frameWindow, videoId, device, isActive, callbacks,
+    origin, frameWindow, videoId, device, isActive, callbacks, pinReportedVideoId,
     seekToSeconds, seekBySeconds,
   });
 

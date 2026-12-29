@@ -9,10 +9,12 @@ const COMPLETION_TOLERANCE_MS = 1000;
 
 export function createPlaybackBridge({
   origin, frameWindow, videoId, device, isActive, callbacks, seekToSeconds, seekBySeconds,
+  pinReportedVideoId = false,
 }) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.origin !== origin || !frameWindow ||
-      !Number.isSafeInteger(videoId) || videoId <= 0 ||
+      (pinReportedVideoId !== true && (!Number.isSafeInteger(videoId) || videoId <= 0)) ||
+      (pinReportedVideoId === true && videoId !== null) ||
       typeof device !== 'string' || !device ||
       typeof isActive !== 'function' ||
       !['timeChanged', 'seek', 'pausedChanged', 'ended'].every(
@@ -24,6 +26,7 @@ export function createPlaybackBridge({
   }
 
   let closed = false, completed = false, paused = null;
+  let reportedVideoId = videoId;
   let timeMs = null, durationMs = null, pendingSeek = false;
 
   function active() { return !closed && !completed && isActive() === true; }
@@ -44,7 +47,8 @@ export function createPlaybackBridge({
     if (!active() || event?.origin !== origin ||
         event.source !== frameWindow || event.data?.type !== 'PLAYER_EVENT') return false;
     const d = event.data.data;
-    if (!d || d.video_id !== videoId || !EVENTS.has(d.event) ||
+    if (!d || !Number.isSafeInteger(d.video_id) || d.video_id <= 0 ||
+        (reportedVideoId !== null && d.video_id !== reportedVideoId) || !EVENTS.has(d.event) ||
         typeof d.currentTime !== 'number' || typeof d.duration !== 'number' ||
         !Number.isFinite(d.currentTime) || !Number.isFinite(d.duration) ||
         d.duration <= 0 || d.duration > MAX_DURATION_SECONDS ||
@@ -53,6 +57,10 @@ export function createPlaybackBridge({
     const time = Math.round(d.currentTime * 1000);
     const duration = Math.round(d.duration * 1000);
     if (duration <= 0) return false;
+    if (d.event === 'ended' && duration - time > COMPLETION_TOLERANCE_MS) return false;
+    // The numeric provider ID is opaque. Pin only after complete validation,
+    // and never carry the ID to another iframe or episode.
+    if (reportedVideoId === null) reportedVideoId = d.video_id;
 
     if (d.event === 'seeked') {
       callbacks.seek(time, duration, device);

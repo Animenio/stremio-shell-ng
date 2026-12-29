@@ -1,35 +1,33 @@
-HELLOVIEW 4.2 — BUILD SPERIMENTALE WINDOWS x64 / SOLO OSPITE
+HELLOVIEW 4.2 — COLLEGAMENTI ADDON / WINDOWS x64
 
-1. Estrarre l'intero ZIP in una cartella nuova. Non sostituire Stremio ufficiale.
-2. Avviare HelloView42.exe. Occorrono Windows 10/11 x64, .NET Framework 4.8
-   (incluso in Windows 11) e Microsoft Edge WebView2 Runtime.
-3. Il frontend Stremio Web originale, compilato dal commit GPL-2.0
-   6396c4ca9a843a27a15459abc8bcca665d8f59b8, viene caricato in una WebView2
-   isolata con un proprio profilo locale.
-4. Usare "Film di prova", "S1 E1", "S1 E2". Il client legge la risposta stream
-   dell’addon e seleziona il suo externalUrl, senza costruire un link alternativo.
-   Riprodurre il video originale
-   (75 secondi, senza audio) con i controlli del player interno.
-   Mettere in pausa, spostare la barra e tornare indietro.
-   Rientrare nel contenuto e confrontare il punto di ripresa.
-5. Premere "Continua a guardare" per aprire la relativa sezione di Stremio.
-
-ATTENZIONE:
-- Questa è una build di collaudo, non un rilascio ufficiale di Stremio.
-  Non è firmata digitalmente: non aggirare avvisi di sicurezza.
-- NON inserire email, password o credenziali personali in questa build.
-  Il test usa un profilo ospite distinto; non migra il profilo ufficiale.
-- Non è attivo VixSrc: sono consentiti in riproduzione solo i tre contenuti
-  originali sintetici del progetto. Non estrae alcun flusso esterno.
-- Il minutaggio è letto dal player e inviato al normale modello Player
-  di Stremio Core; un test guest non dimostra sincronizzazione cloud.
-- Non usa il server streaming, updater o bridge privilegiato del client
-  ufficiale. Blocca popup, navigazioni esterne del documento, permessi e download.
-- Non modifica la versione attualmente distribuita su Render.
-- Il profilo di test resta nella cartella locale HelloView42/GuestWebView2.
-  La build usa WebView2 e Stremio Web, non e' il player libmpv desktop ufficiale.
+1. Estrarre l'intero archivio in una nuova cartella. Non sostituire Stremio
+   ufficiale. La build sperimentale non è firmata digitalmente.
+2. Avviare HelloView42.exe con .NET Framework 4.8 e Microsoft Edge WebView2
+   Runtime installati. Non aggirare gli avvisi di sicurezza di Windows.
+3. Il profilo ospite è separato, non importa le credenziali né lo storico
+   dell'installazione Stremio ufficiale. Il pulsante Collega addon Eugenio
+   verifica il manifest stream-only originale (ID com.eugenio.vixsrc):
+   se è già presente lo riutilizza, altrimenti tenta il nome del servizio
+   Render riportato nel suo render.yaml. Il dominio effettivo del deploy
+   non è stato verificato in questa sessione.
+4. Questa versione usa la normale sezione di selezione stream di Stremio.
+   Per pagine esterne che si ha diritto di visualizzare, il client conserva
+   il link restituito dall'addon e lo instrada al browser incorporato, senza
+   estrarre HLS, modificare il video o replicare il player.
+5. Il bridge accetta gli eventi documentati di riproduzione, pausa,
+   spostamento e terminazione, solo dalla finestra e dall'origine attive.
+   Chiude il binding al cambio di titolo. Usa il normale Player model di
+   Stremio Core e il parametro startAt documentato per riprendere la visione.
+   I controlli appartengono al player della pagina stessa.
+6. La build è stata controllata per compilazione, inizializzazione Windows
+   e test logici di film/episodi e gestione degli eventi senza riprodurre
+   media del fornitore. Il funzionamento del player effettivo sul sito,
+   gli eventi ricevuti e la sincronizzazione cloud non sono stati verificati.
+   Non sono state aggirate eventuali restrizioni di embedding o rete.
+7. Non inserire credenziali personali in build non firmate/non revisionate;
+   il salvataggio ospite non prova la sincronizzazione cloud.
 
 Sorgenti e licenza:
-https://github.com/Animenio/stremio-shell-ng/tree/helloview-v4.2-sync-foundation/integration
+https://github.com/Animenio/stremio-shell-ng/tree/helloview-v4.2-external-links/integration
 https://github.com/Stremio/stremio-web/tree/6396c4ca9a843a27a15459abc8bcca665d8f59b8
 Il pacchetto contiene i sorgenti dell'overlay e il riferimento alla sorgente GPL upstream.
