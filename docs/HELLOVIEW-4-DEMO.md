@@ -23,7 +23,7 @@ Non sostituire l'installazione di Stremio utilizzata quotidianamente. Per il pri
 
 L'account segue le regole di Stremio Core: `LibraryItemState` conserva `timeOffset` in millisecondi, `video_id` dell'ultimo episodio e un campo degli episodi visti. Non garantisce una posizione indipendente nel cloud per ogni episodio della stessa serie; la ripresa locale separata della WebView2 rimane immutata. L'avvio nativo non importa automaticamente il minutaggio locale precedente e non trasferisce dati di riproduzione nella WebView2. L'addon non deve ricevere sessioni o token dell'account.
 
-La decisione architetturale usa il percorso ufficiale `open-media` già presente nella shell e i deep link `stremio:///detail/...` di [Stremio Core](https://github.com/Stremio/stremio-core/blob/development/src/deep_links/mod.rs). La gestione del minuto è propria del [modello player ufficiale](https://github.com/Stremio/stremio-core/blob/development/src/models/player.rs) e della [libreria](https://github.com/Stremio/stremio-core/blob/development/src/types/library/library_item.rs). La pipeline verifica i link e la loro codifica, l'allowlist del launcher, il messaggio IPC e la build. **Il test cloud tra due dispositivi deve ancora essere effettuato con un account reale di test:** questi controlli automatici non lo dimostrano. Usare esclusivamente i tre media dimostrativi originali; nessun collegamento VixSrc, token o sessione di terze parti è integrato.
+La decisione architetturale usa il percorso ufficiale `open-media` già presente nella shell e i deep link `stremio:///detail/...` di [Stremio Core](https://github.com/Stremio/stremio-core/blob/development/src/deep_links/mod.rs). La gestione del minuto è propria del [modello player ufficiale](https://github.com/Stremio/stremio-core/blob/development/src/models/player.rs) e della [libreria](https://github.com/Stremio/stremio-core/blob/development/src/types/library/library_item.rs). La pipeline verifica i link e la loro codifica, l'allowlist del launcher, il messaggio IPC e la build. **I controlli automatici non dimostrano la persistenza cloud.** Il riscontro manuale Windows → Stremio Web del 29 dicembre è documentato sotto; rimane da misurare la ripresa esatta e bidirezionale per ogni episodio. Usare esclusivamente i tre media dimostrativi originali; nessun collegamento VixSrc, token o sessione di terze parti è integrato.
 
 ### Collaudo osservato il 29 dicembre 2026
 
@@ -31,6 +31,17 @@ La decisione architetturale usa il percorso ufficiale `open-media` già presente
 - Stremio Web in sessione Guest, con addon demo già installato: film HLS riprodotto e ripreso da 00:29 dopo uscita e riapertura (poi contatore in avanzamento); S1 E1 MP4 da 00:15; S1 E2 MP4 da 00:10. Il comando Next Video ha aperto S1 E2 da zero e la voce della serie nella home ha poi selezionato S1 E2.
 - Durante l'avvio di alcuni stream si è osservato temporaneamente `Unable to play media.`; nei tre test di ripresa descritti il messaggio è scomparso quando la riproduzione è iniziata. La prima prova del film MP4 è stata interrotta prima della conclusione, quindi quel percorso non è dichiarato verificato.
 - La sezione completa Continua a guardare richiedeva l'accesso a un account; nessun test di sincronizzazione tra dispositivi o di esecuzione interattiva del launcher Windows è stato completato. Il test Guest dimostra la ripresa locale nel vero player Stremio Web, non la persistenza cloud.
+
+
+### Riscontro Windows / account — 29 dicembre 2026
+
+- Nel client ufficiale Windows, il collaudatore ha mostrato la riproduzione del film nel player nativo, con tempo e durata, e le opzioni demo HLS/MP4. Film e serie risultano entrambi in Continua a guardare, con due barre di avanzamento.
+- Dopo il ricaricamento di Stremio Web autenticato con lo stesso account, le due sole voci demo risultano presenti in Continua a guardare: film 48,0% e serie 21,7% (episodio S1 E2 selezionato). L'ordine e le barre sono coerenti con la schermata Windows. È un riscontro di sincronizzazione della libreria/progresso, non una misurazione controllata del tempo di ripresa sui due dispositivi. Il collaudo del ripristino esatto e della sincronizzazione bidirezionale rimane aperto.
+- Nessun dato di account, token o altra cronologia è stato registrato. Nuova esecuzione dei test locali: 35/35 addon e 9/9 logica della demo isolata. Manifest Render ricaricato: versione 3.2.0. Nessun aggiornamento al runtime o deploy Render necessario per questo riscontro.
+
+### Prerequisito per la fase 4.1
+
+Il percorso nativo già collaudato usa URL video MP4/HLS diretti. La documentazione pubblica del provider VixSrc descrive embed HTML, catalogo ed eventi del player, ma non documenta un contratto di accesso diretto e autorizzato alle playlist per il player nativo. Il provider non è integrato in questo ramo. Il passaggio alla fase 4.1 richiede un endpoint ufficiale autorizzato o media di prova del titolare utilizzabili dal player nativo; non si prevedono scraping, estrazione di token, proxy di contenuti protetti o aggiramento di restrizioni. Non pubblicare credenziali o URL riservati in GitHub o nelle risposte dell'addon.
 
 ## Contenuti
 
