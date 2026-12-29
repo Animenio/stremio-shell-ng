@@ -122,6 +122,9 @@ pub struct MainWindow {
         (tray_show_hide, OnMenuItemSelected): [Self::on_show_hide],
         (tray_topmost, OnMenuItemSelected): [Self::on_toggle_topmost],
         (tray_helloview_demo, OnMenuItemSelected): [Self::on_show_helloview_demo],
+        (tray_helloview_native_install, OnMenuItemSelected): [Self::on_install_helloview_native_demo],
+        (tray_helloview_native_movie, OnMenuItemSelected): [Self::on_show_helloview_native_movie],
+        (tray_helloview_native_series, OnMenuItemSelected): [Self::on_show_helloview_native_series],
     )]
     pub tray: SystemTray,
     #[nwg_partial(parent: window)]
@@ -978,6 +981,31 @@ impl MainWindow {
                     .set_checked((saved_style.ex_style as u32 & WS_EX_TOPMOST) == WS_EX_TOPMOST);
             }
         }
+    }
+    fn open_helloview_native(&self, action: super::helloview_native_demo::NativeDemoAction) {
+        // Reuse the official WebUI's queue; no direct network call or account bridge.
+        let sent = self
+            .open_media_sender
+            .borrow()
+            .as_ref()
+            .is_some_and(|sender| {
+                let request = OpenRequest::Input(action.link().to_owned());
+                sender.send(request).is_ok()
+            });
+        if sent {
+            self.on_show();
+        } else {
+            nwg::simple_message("HelloView 4.0", "The Stremio interface is not ready.");
+        }
+    }
+    fn on_install_helloview_native_demo(&self) {
+        self.open_helloview_native(super::helloview_native_demo::NativeDemoAction::Install);
+    }
+    fn on_show_helloview_native_movie(&self) {
+        self.open_helloview_native(super::helloview_native_demo::NativeDemoAction::Movie);
+    }
+    fn on_show_helloview_native_series(&self) {
+        self.open_helloview_native(super::helloview_native_demo::NativeDemoAction::Series);
     }
     fn on_show_helloview_demo(&self) {
         let Ok(mut demo) = self.helloview_demo.try_borrow_mut() else {

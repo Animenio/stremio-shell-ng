@@ -5,6 +5,7 @@ pub mod discord;
 pub mod external_player;
 pub mod gpu_video_processing;
 pub mod helloview_demo;
+pub mod helloview_native_demo;
 pub mod ipc;
 pub mod mpv_config;
 pub mod stremio_player;

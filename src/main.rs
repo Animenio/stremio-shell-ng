@@ -25,6 +25,13 @@ struct Opt {
     helloview_demo: bool,
     #[clap(
         long,
+        value_enum,
+        conflicts_with_all = ["helloview_demo", "command"],
+        help = "Open the authorized native demo in the installed Stremio client"
+    )]
+    helloview_account_demo: Option<stremio_app::helloview_native_demo::NativeDemoAction>,
+    #[clap(
+        long,
         help = "Start the app only in system tray and keep the window hidden"
     )]
     start_hidden: bool,
@@ -59,6 +66,17 @@ fn main() {
     nwg::enable_visual_styles();
 
     let opt = Opt::parse();
+
+    // A user-selected fixed deep link uses the installed client's normal player and login.
+    // Do not register a URI handler, access the account or start the fork's server/updater.
+    if let Some(action) = opt.helloview_account_demo {
+        if let Err(error) = open::that(action.link()) {
+            eprintln!("Cannot open native Stremio demo: {error}");
+            eprintln!("Open or install the official Stremio client and try again.");
+            exit(1);
+        }
+        return;
+    }
 
     // The local demo never starts the Stremio server, updater or IPC bridge.
     if opt.helloview_demo {
@@ -135,4 +153,24 @@ fn main() {
     })
     .expect("Failed to build UI");
     nwg::dispatch_thread_events();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stremio_app::helloview_native_demo::NativeDemoAction;
+
+    #[test]
+    fn native_account_demo_cli_accepts_only_fixed_actions() {
+        let opt = Opt::try_parse_from(["helloview-demo", "--helloview-account-demo", "episode-two"])
+            .unwrap();
+        assert_eq!(opt.helloview_account_demo, Some(NativeDemoAction::EpisodeTwo));
+        for command in [
+            "demo --helloview-account-demo https://example.com",
+            "demo --helloview-account-demo movie --helloview-demo",
+            "demo --helloview-account-demo series stremio://example.com/manifest.json",
+        ] {
+            assert!(Opt::try_parse_from(command.split_whitespace()).is_err());
+        }
+    }
 }

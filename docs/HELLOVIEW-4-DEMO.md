@@ -1,6 +1,6 @@
 # HelloView 4.0 alpha — player WebView2 isolato
 
-Questo ramo sperimentale (4.0 alpha — ripresa persistente) aggiunge al client Windows open source una seconda finestra video, creata nello stesso processo e nello stesso event loop di Stremio. Il client originale, MPV, l'addon 3.2 e il suo servizio Render non vengono modificati.
+Questo ramo sperimentale (4.0 alpha — ripresa persistente e collaudo account) aggiunge al client Windows open source una seconda finestra video, creata nello stesso processo e nello stesso event loop di Stremio. Il client originale, MPV, l'addon 3.2 e il suo servizio Render non vengono modificati.
 
 ## Avvio
 
@@ -9,6 +9,21 @@ Questo ramo sperimentale (4.0 alpha — ripresa persistente) aggiunge al client 
 - Nel client completo, avviare il fork compilato rispettando i normali prerequisiti upstream. Fare clic destro sull'icona nella system tray e scegliere **HelloView 4.0 - video demo**. Chiudendo la finestra, la demo mette in pausa il video e salva un ultimo snapshot; rimane disponibile per la riapertura dallo stesso menu.
 
 Non sostituire l'installazione di Stremio utilizzata quotidianamente. Per il primo test usare esclusivamente la modalità demo standalone, che non modifica associazioni di file, impostazioni Stremio o aggiornamenti. L'artefatto CI, se disponibile, non è firmato da Stremio. Non ignorare eventuali avvisi di sicurezza di Windows.
+
+## Modalità nativa: collaudo con l'account Stremio
+
+**Due modalità separate.** `Avvia-demo.cmd` riproduce nella WebView2 isolata e conserva le posizioni nel file locale. I nuovi avvii nativi delegano invece la riproduzione all'installazione ufficiale di Stremio già presente su Windows, tramite cinque destinazioni `stremio://` fisse. La modalità nativa non legge o scrive il file locale, non raccoglie credenziali, non registra protocolli, non avvia il server del fork e non altera l'installazione esistente.
+
+1. Aprire Stremio ufficiale (Windows) e accedere normalmente con un **account di test**. Usare l'opzione di riproduzione interna, non un player esterno. Verificare che Windows associ `stremio://` a Stremio.
+2. Eseguire `Installa-demo-nativa.cmd` e verificare il manifest `https://helloview-native-demo.onrender.com/manifest.json`; confermare l'installazione dell'addon dimostrativo. L'azione di installazione richiede la normale conferma dell'utente dentro Stremio. Su Render gratuito il primo avvio può richiedere l'attesa del risveglio del servizio.
+3. `Apri-film-nativo.cmd`: selezionare la sorgente MP4 o HLS **HelloView Native Demo** nel player ufficiale; avviare, guardare circa 20-30 secondi e tornare alla schermata principale (senza completare il video). Verificare che il film sia in Continua a guardare.
+4. Sul secondo dispositivo o in Stremio Web, accedere allo **stesso account di test**, attendere l'aggiornamento della libreria e riprendere il film dalla sezione Continua a guardare. Registrare la posizione rispetto a quella di uscita.
+5. `Apri-serie-nativa.cmd`: scegliere il primo episodio. In alternativa `Apri-episodio-1.cmd` apre direttamente le sorgenti di S1 E1. Riprodurlo fino a 20-30 secondi, tornare alla home e verificare sull'altro dispositivo che l'episodio e la posizione siano coerenti. Ripetere con `Apri-episodio-2.cmd` e una nuova posizione. Provare anche il completamento di S1 E1 e l'avanzamento al successivo secondo le regole del client ufficiale.
+6. Nel fork completo (compilato con i prerequisiti upstream) le tre nuove voci della tray aprono installazione, film e serie dentro la WebUI già esistente; nessun avvio di Chrome previsto. Per i collegamenti del pacchetto di test, se il protocollo non è registrato o Stremio non si apre, usare manualmente il manifest nell'area Addons del client ufficiale e i cataloghi HelloView Native.
+
+L'account segue le regole di Stremio Core: `LibraryItemState` conserva `timeOffset` in millisecondi, `video_id` dell'ultimo episodio e un campo degli episodi visti. Non garantisce una posizione indipendente nel cloud per ogni episodio della stessa serie; la ripresa locale separata della WebView2 rimane immutata. L'avvio nativo non importa automaticamente il minutaggio locale precedente e non trasferisce dati di riproduzione nella WebView2. L'addon non deve ricevere sessioni o token dell'account.
+
+La decisione architetturale usa il percorso ufficiale `open-media` già presente nella shell e i deep link `stremio:///detail/...` di [Stremio Core](https://github.com/Stremio/stremio-core/blob/development/src/deep_links/mod.rs). La gestione del minuto è propria del [modello player ufficiale](https://github.com/Stremio/stremio-core/blob/development/src/models/player.rs) e della [libreria](https://github.com/Stremio/stremio-core/blob/development/src/types/library/library_item.rs). La pipeline verifica i link e la loro codifica, l'allowlist del launcher, il messaggio IPC e la build. **Il test cloud tra due dispositivi deve ancora essere effettuato con un account reale di test:** questi controlli automatici non lo dimostrano. Usare esclusivamente i tre media dimostrativi originali; nessun collegamento VixSrc, token o sessione di terze parti è integrato.
 
 ## Contenuti
 
@@ -49,7 +64,7 @@ Le posizioni sono espresse in millisecondi, validate rispetto alla durata dei tr
 
 **Test aggiuntivo:** avviare il film, avanzare a 00:25 e attendere almeno 4 secondi; passare a S1 E1 e avanzare a 00:12; passare a S1 E2 e avanzare a 00:40. Chiudere la demo, riaprire con `Avvia-demo.cmd` e verificare la ripresa distinta di ciascuno dei tre contenuti.
 
-La cronologia è locale al fork, non è ancora sincronizzata con la libreria o la funzione Continua a guardare dell'account Stremio. Non si carica VixSrc: per quella fase è necessario un player o endpoint autorizzato. La riproduzione reale dipende dalla rete e dalla disponibilità della demo Render. Gli unit test non sostituiscono il collaudo interattivo di Windows.
+La cronologia di questa modalità WebView2 isolata è locale al fork; per verificare Continua a guardare dell'account Stremio usare la modalità nativa descritta sopra. Non si carica VixSrc: per quella fase è necessario un player o endpoint autorizzato. La riproduzione reale dipende dalla rete e dalla disponibilità della demo Render. Gli unit test non sostituiscono il collaudo interattivo di Windows.
 
 ## Verifiche automatiche
 

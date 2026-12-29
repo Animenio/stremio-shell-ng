@@ -1,4 +1,4 @@
-name: HelloView 4.0 alpha - Persistent resume validation
+name: HelloView 4.0 alpha - Native account playback validation
 
 on:
   push:
@@ -40,9 +40,20 @@ jobs:
           Copy-Item LICENSE.md demo-artifact/
           Copy-Item docs/HELLOVIEW-4-DEMO.md demo-artifact/
           Set-Content -Path demo-artifact/Avvia-demo.cmd -Value '@echo off', '"%~dp0helloview-demo.exe" --helloview-demo' -Encoding ascii
+          $launchers = @{
+            'Installa-demo-nativa.cmd' = 'install'
+            'Apri-film-nativo.cmd' = 'movie'
+            'Apri-serie-nativa.cmd' = 'series'
+            'Apri-episodio-1.cmd' = 'episode-one'
+            'Apri-episodio-2.cmd' = 'episode-two'
+          }
+          foreach ($entry in $launchers.GetEnumerator()) {
+            $command = '"%~dp0helloview-demo.exe" --helloview-account-demo ' + $entry.Value
+            Set-Content -Path (Join-Path demo-artifact $entry.Key) -Value '@echo off', $command, 'if errorlevel 1 pause' -Encoding ascii
+          }
           Get-ChildItem demo-artifact -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content demo-artifact/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: helloview-4-alpha-resume-windows-x64
+          name: helloview-4-alpha-native-account-demo-windows-x64
           path: demo-artifact/
           retention-days: 7
