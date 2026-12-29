@@ -155,8 +155,8 @@ mod tests {
 
     impl TestDir {
         fn new() -> Self {
-            let path = std::env::temp_dir()
-                .join(format!("helloview-progress-{}", uuid::Uuid::new_v4()));
+            let path =
+                std::env::temp_dir().join(format!("helloview-progress-{}", uuid::Uuid::new_v4()));
             fs::create_dir(&path).unwrap();
             Self(path)
         }
@@ -186,10 +186,7 @@ mod tests {
         drop(store);
         let mut store = ProgressStore::open(dir.file());
         assert_eq!(store.seed(), data);
-        let ended = Progress {
-            movie: 0,
-            ..data
-        };
+        let ended = Progress { movie: 0, ..data };
         store.save(ended).unwrap();
         assert_eq!(ProgressStore::open(dir.file()).seed(), ended);
     }
@@ -210,7 +207,9 @@ mod tests {
         assert!(Progress::from_snapshot(&valid.replace("75000", "75001")).is_none());
         assert!(Progress::from_snapshot(&valid.replace("75000", "-1")).is_none());
         assert!(Progress::from_snapshot(&valid.replace("75000", "1.5")).is_none());
-        assert!(Progress::from_snapshot(&valid.replace("movie:helloview-demo", "unknown")).is_none());
+        assert!(
+            Progress::from_snapshot(&valid.replace("movie:helloview-demo", "unknown")).is_none()
+        );
         assert!(Progress::from_snapshot(&valid.replace('}', ",\"other\":1}")).is_none());
         assert!(Progress::from_snapshot("null").is_none());
     }
