@@ -23,6 +23,8 @@ struct Opt {
     command: Option<String>,
     #[clap(long, help = "Open the isolated HelloView video demonstration only")]
     helloview_demo: bool,
+    #[clap(long, hide = true, conflicts_with_all = ["helloview_demo", "command", "helloview_account_demo"])]
+    helloview_adapter_smoke: bool,
     #[clap(
         long,
         value_enum,
@@ -78,13 +80,31 @@ fn main() {
         return;
     }
 
+    // Real Windows runtime smoke test of the synthetic embedded player.
+    if opt.helloview_adapter_smoke {
+        nwg::init().expect("Failed to init Native Windows GUI");
+        match stremio_app::helloview_demo::DemoWindow::new_for_smoke() {
+            Ok(demo) => {
+                nwg::dispatch_thread_events();
+                if !demo.smoke_passed() {
+                    exit(1);
+                }
+            }
+            Err(error) => {
+                eprintln!("HelloView smoke setup failed: {error}");
+                exit(1);
+            }
+        }
+        return;
+    }
+
     // The local demo never starts the Stremio server, updater or IPC bridge.
     if opt.helloview_demo {
         nwg::init().expect("Failed to init Native Windows GUI");
         match stremio_app::helloview_demo::DemoWindow::new(true) {
             Ok(_demo) => nwg::dispatch_thread_events(),
             Err(error) => {
-                nwg::simple_message("HelloView 4.1", &error.to_string());
+                nwg::simple_message("HelloView 4.1.1", &error.to_string());
             }
         }
         return;

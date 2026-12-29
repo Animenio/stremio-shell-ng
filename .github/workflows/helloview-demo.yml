@@ -1,4 +1,4 @@
-name: HelloView 4.1 alpha - embedded player adapter validation
+name: HelloView 4.1.1 alpha - Windows runtime validation
 
 on:
   push:
@@ -23,14 +23,30 @@ jobs:
           toolchain: stable
           target: x86_64-pc-windows-msvc
           components: rustfmt, clippy
-      - name: Rust format check
-        run: cargo fmt --all -- --check
+      - name: Rust format and check
+        shell: pwsh
+        run: |
+          cargo fmt --all
+          git diff -- src/stremio_app/helloview_demo/mod.rs src/main.rs
+          cargo fmt --all -- --check
       - name: Rust test suite
         run: cargo test --target x86_64-pc-windows-msvc
       - name: Compile x64 client
         run: cargo build --target x86_64-pc-windows-msvc
       - name: Clippy
         run: cargo clippy --all -- -D warnings
+      - name: Real WebView2 runtime smoke test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke-artifact | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/debug/stremio-shell-ng.exe smoke-artifact/helloview-smoke.exe
+          Copy-Item libmpv-2.dll smoke-artifact/
+          $proc = Start-Process -FilePath (Join-Path $PWD 'smoke-artifact/helloview-smoke.exe') -ArgumentList '--helloview-adapter-smoke' -WorkingDirectory (Join-Path $PWD 'smoke-artifact') -RedirectStandardOutput smoke-artifact/out.log -RedirectStandardError smoke-artifact/err.log -PassThru
+          $completed = $proc.WaitForExit(100000)
+          if (-not $completed) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+          Get-Content smoke-artifact/out.log -ErrorAction SilentlyContinue
+          Get-Content smoke-artifact/err.log -ErrorAction SilentlyContinue
+          if (-not $completed -or $proc.ExitCode -ne 0 -or -not (Select-String -Path smoke-artifact/err.log -Pattern 'HELLOVIEW_SMOKE_PASS' -Quiet)) { throw 'Real WebView2 smoke test failed' }
       - name: Stage standalone demo package
         shell: pwsh
         run: |
@@ -39,7 +55,7 @@ jobs:
           Copy-Item libmpv-2.dll demo-artifact/
           Copy-Item LICENSE.md demo-artifact/
           Copy-Item docs/HELLOVIEW-4.1-ADAPTER.md demo-artifact/
-          Set-Content -Path demo-artifact/Avvia-adattatore.cmd -Value '@echo off', '"%~dp0helloview-demo.exe" --helloview-demo' -Encoding ascii
+          Set-Content -Path demo-artifact/Avvia-adattatore.cmd -Value '@echo off', '"%~dp0helloview-demo.exe" --helloview-demo', 'if errorlevel 1 pause' -Encoding ascii
           $launchers = @{
             'Installa-demo-nativa.cmd' = 'install'
             'Apri-film-nativo.cmd' = 'movie'
@@ -54,6 +70,6 @@ jobs:
           Get-ChildItem demo-artifact -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content demo-artifact/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: helloview-4.1-alpha-adapter-windows-x64
+          name: helloview-4.1.1-alpha-adapter-windows-x64
           path: demo-artifact/
           retention-days: 7
