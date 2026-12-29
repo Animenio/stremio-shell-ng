@@ -56,9 +56,9 @@ fn allow_frame_navigation(uri: &str) -> bool {
                 let parts: Vec<&str> = value.split('.').collect();
                 let valid = (parts.len() == 1 || parts.len() == 2)
                     && (1..=2).contains(&parts[0].len())
-                    && parts.iter().all(|part| {
-                        !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
-                    })
+                    && parts
+                        .iter()
+                        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
                     && (parts.len() == 1 || parts[1].len() <= 3)
                     && value
                         .parse::<f64>()
