@@ -56,6 +56,9 @@ export function createPlaybackBridge({
 
     if (d.event === 'seeked') {
       callbacks.seek(time, duration, device);
+      // Seek reports the action; TimeChanged also updates the playback position,
+      // including a paused seek with no subsequent timeupdate.
+      callbacks.timeChanged(time, duration, device);
       timeMs = time;
       durationMs = duration;
       pendingSeek = false;

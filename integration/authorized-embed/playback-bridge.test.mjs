@@ -39,7 +39,7 @@ test('backward timeupdate is ignored until actual seeked confirmation', () => {
   f.bridge.receive(f.evt('seeked', 10));
   f.bridge.receive(f.evt('timeupdate', 11));
   assert.deepEqual(f.calls.map(x => x.slice(0,2)),
-    [['timeChanged',30000],['seek',10000],['timeChanged',11000]]);
+    [['timeChanged',30000],['seek',10000],['timeChanged',10000],['timeChanged',11000]]);
 });
 test('every jump waits for reported seek, never makes up progress', () => {
   const targets = [];
@@ -121,4 +121,15 @@ test('invalid initialization fails closed', () => {
   assert.throws(()=>createPlaybackBridge({origin:'http://authorized-player.example'}),TypeError);
   assert.throws(()=>createPlaybackBridge({origin:'https://authorized-player.example/path'}),TypeError);
   assert.throws(()=>createPlaybackBridge({origin}),TypeError);
+});
+
+test('paused native seek publishes the new position even without another timeupdate', () => {
+  const f = fixture();
+  f.bridge.receive(f.evt('pause', 50));
+  f.bridge.receive(f.evt('seeked', 18));
+  assert.deepEqual(f.calls.slice(-2), [
+    ['seek', 18000, 75000, 'WindowsTest'],
+    ['timeChanged', 18000, 75000, 'WindowsTest'],
+  ]);
+  assert.equal(f.bridge.canJump(), false);
 });

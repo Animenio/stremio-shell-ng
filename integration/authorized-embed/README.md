@@ -91,3 +91,13 @@ transport chosen. MP4 and HLS are separate existing sources.
 This checks native Stremio account progress independently of the embedded
 adapter. It does NOT prove that an external WebView2 iframe syncs to Core.
 Do not use a third-party catalog or any real film for this test.
+
+## 4.2 read-only direction (source overlay)
+
+See [the Stremio Web read-only overlay](../stremio-web-readonly/README.md).
+The original player owns the controls; its validated telemetry is connected
+to the existing upstream Player hook in the source overlay for the three
+original silent demo assets only. An external seek API is no longer a
+prerequisite for using the player's own controls. Account and Windows
+runtime verification remain pending. The optional command API in this module
+is retained for regression compatibility but is not supplied by that overlay.

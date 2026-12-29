@@ -1,0 +1,45 @@
+name: HelloView 4.2 - embedded read-only source validation
+
+on:
+  push:
+    branches: [helloview-v4.2-sync-foundation]
+    paths:
+      - 'integration/authorized-embed/**'
+      - 'integration/stremio-web-readonly/**'
+      - '.github/workflows/helloview-42-readonly.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: helloview
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Read-only bridge and native regression tests
+        working-directory: helloview
+        run: node --test integration/authorized-embed/*.test.mjs integration/stremio-web-readonly/*.test.mjs tests/helloview_demo.test.cjs
+      - uses: actions/checkout@v6
+        with:
+          repository: Stremio/stremio-web
+          ref: 6396c4ca9a843a27a15459abc8bcca665d8f59b8
+          path: upstream
+          persist-credentials: false
+      - name: Apply exact pinned frontend overlay
+        run: node helloview/integration/stremio-web-readonly/apply.mjs upstream
+      - name: Install pinned dependencies
+        working-directory: upstream
+        run: |
+          npm install -g pnpm@11.8.0
+          pnpm install --frozen-lockfile
+      - name: Compile experimental frontend
+        working-directory: upstream
+        run: pnpm run build
+      # Source validation only: no deployment, no cloud/account test, no release.
