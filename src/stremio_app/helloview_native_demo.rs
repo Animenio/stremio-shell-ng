@@ -53,7 +53,10 @@ mod tests {
                 NativeDemoAction::Movie,
                 "/detail/movie/helloview-demo:movie/helloview-demo:movie",
             ),
-            (NativeDemoAction::Series, "/detail/series/helloview-demo:series"),
+            (
+                NativeDemoAction::Series,
+                "/detail/series/helloview-demo:series",
+            ),
             (
                 NativeDemoAction::EpisodeOne,
                 "/detail/series/helloview-demo:series/helloview-demo:series:1:1",

@@ -162,9 +162,13 @@ mod tests {
 
     #[test]
     fn native_account_demo_cli_accepts_only_fixed_actions() {
-        let opt = Opt::try_parse_from(["helloview-demo", "--helloview-account-demo", "episode-two"])
-            .unwrap();
-        assert_eq!(opt.helloview_account_demo, Some(NativeDemoAction::EpisodeTwo));
+        let opt =
+            Opt::try_parse_from(["helloview-demo", "--helloview-account-demo", "episode-two"])
+                .unwrap();
+        assert_eq!(
+            opt.helloview_account_demo,
+            Some(NativeDemoAction::EpisodeTwo)
+        );
         for command in [
             "demo --helloview-account-demo https://example.com",
             "demo --helloview-account-demo movie --helloview-demo",

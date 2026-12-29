@@ -25,6 +25,13 @@ L'account segue le regole di Stremio Core: `LibraryItemState` conserva `timeOffs
 
 La decisione architetturale usa il percorso ufficiale `open-media` già presente nella shell e i deep link `stremio:///detail/...` di [Stremio Core](https://github.com/Stremio/stremio-core/blob/development/src/deep_links/mod.rs). La gestione del minuto è propria del [modello player ufficiale](https://github.com/Stremio/stremio-core/blob/development/src/models/player.rs) e della [libreria](https://github.com/Stremio/stremio-core/blob/development/src/types/library/library_item.rs). La pipeline verifica i link e la loro codifica, l'allowlist del launcher, il messaggio IPC e la build. **Il test cloud tra due dispositivi deve ancora essere effettuato con un account reale di test:** questi controlli automatici non lo dimostrano. Usare esclusivamente i tre media dimostrativi originali; nessun collegamento VixSrc, token o sessione di terze parti è integrato.
 
+### Collaudo osservato il 29 dicembre 2026
+
+- Render: manifest 3.2.0, due metadati e tre risposte stream verificati; tutti contengono esclusivamente gli identificatori e gli URL dei media sintetici previsti. Il server non è stato modificato.
+- Stremio Web in sessione Guest, con addon demo già installato: film HLS riprodotto e ripreso da 00:29 dopo uscita e riapertura (poi contatore in avanzamento); S1 E1 MP4 da 00:15; S1 E2 MP4 da 00:10. Il comando Next Video ha aperto S1 E2 da zero e la voce della serie nella home ha poi selezionato S1 E2.
+- Durante l'avvio di alcuni stream si è osservato temporaneamente `Unable to play media.`; nei tre test di ripresa descritti il messaggio è scomparso quando la riproduzione è iniziata. La prima prova del film MP4 è stata interrotta prima della conclusione, quindi quel percorso non è dichiarato verificato.
+- La sezione completa Continua a guardare richiedeva l'accesso a un account; nessun test di sincronizzazione tra dispositivi o di esecuzione interattiva del launcher Windows è stato completato. Il test Guest dimostra la ripresa locale nel vero player Stremio Web, non la persistenza cloud.
+
 ## Contenuti
 
 Tre filmati sintetici originali del progetto HelloView 3.2: un film dimostrativo, due episodi. Sono serviti dall'endpoint HTTPS già esistente nella demo su Render. Non si carica alcun player o contenuto di terze parti. Non è previsto un input URL generico e non vi è integrazione con VixSrc: per quella fase servirebbe una sorgente di riproduzione documentata e autorizzata.
