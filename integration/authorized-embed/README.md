@@ -36,7 +36,7 @@ Finite VOD durations are limited to 48 hours; live content is not supported.
 
 ## Controls
 
-A host can pass a trusted `seekToSeconds` callback ONLY where the licensed
+A host can pass a trusted `seekToSeconds` or `seekBySeconds` callback (not both) ONLY where the licensed
 player explicitly provides and authorizes a real-time seek command. It accepts
 or refuses synchronously; the new progress comes only from the actual
 `seeked` message. When no such callback is available, all four +-10/30s
@@ -44,6 +44,14 @@ commands are unavailable (no reload, guessed commands, DOM manipulation or
 stream access). The host is responsible for a visible timeout/failure and
 can release a pending seek using `cancelPendingSeek` without fabricating
 progress. Keyboard shortcuts and buttons are not wired into the live UI.
+
+`host-session.mjs` now binds the message listener, the selected catalog/video
+session guard, a relative or absolute seek capability, real seek acknowledgement,
+a visible timeout notification callback, and cleanup when the selection changes.
+It does not create, discover, or navigate to playback URLs. The UI host must
+pass a unique selection key for each active player/session and dispose when
+the active route changes. Without a trusted callback the four jumps remain
+disabled, not simulated.
 
 ## Remaining integration gates
 
@@ -59,10 +67,27 @@ progress. Keyboard shortcuts and buttons are not wired into the live UI.
    tests below.
 
 ```sh
-node --test integration/authorized-embed/playback-bridge.test.mjs
+node --test integration/authorized-embed/*.test.mjs
 ```
 
-Ten tests cover source/frame/session isolation, field validation, millisecond
+Sixteen tests cover source/frame/session isolation, field validation, millisecond
 conversion, seek ordering, all four commands, timeout/failure, episode
-isolation and completion. They use mocked callbacks, not a running Core or
+isolation and completion, plus listener lifecycle, relative command acknowledgement,
+invalid configuration and timeout cleanup. They use mocked callbacks, not a running Core or
 actual account. No changes to the stable 4.1.1 branch or Render are required.
+
+## Independent account-sync acceptance test (existing authorized native demo)
+
+The existing original silent synthetic content is hosted by the user's addon,
+not a third-party player. Use the actual Stremio client with its ordinary
+sign-in, the existing `HelloView Native Demo` addon, and its two catalog entries.
+For a cross-device test, on device A play the 75-second movie and stop at
+approximately 35 s; on device B, signed into the same account, open the test
+movie from Continue Watching and verify the resume position (allow a few
+seconds of checkpoint delay). Repeat for episode 1 stopping at approximately
+20 s and episode 2 at approximately 45 s; keep the two episode IDs distinct.
+Confirm that progress has not marked the title finished, and note the stream
+transport chosen. MP4 and HLS are separate existing sources.
+This checks native Stremio account progress independently of the embedded
+adapter. It does NOT prove that an external WebView2 iframe syncs to Core.
+Do not use a third-party catalog or any real film for this test.

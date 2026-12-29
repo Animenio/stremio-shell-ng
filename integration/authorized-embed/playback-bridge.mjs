@@ -8,7 +8,7 @@ const MAX_DURATION_SECONDS = 48 * 60 * 60;
 const COMPLETION_TOLERANCE_MS = 1000;
 
 export function createPlaybackBridge({
-  origin, frameWindow, videoId, device, isActive, callbacks, seekToSeconds,
+  origin, frameWindow, videoId, device, isActive, callbacks, seekToSeconds, seekBySeconds,
 }) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.origin !== origin || !frameWindow ||
@@ -17,7 +17,9 @@ export function createPlaybackBridge({
       typeof isActive !== 'function' ||
       !['timeChanged', 'seek', 'pausedChanged', 'ended'].every(
         name => typeof callbacks?.[name] === 'function') ||
-      (seekToSeconds !== undefined && typeof seekToSeconds !== 'function')) {
+      (seekToSeconds !== undefined && typeof seekToSeconds !== 'function') ||
+      (seekBySeconds !== undefined && typeof seekBySeconds !== 'function') ||
+      (seekToSeconds !== undefined && seekBySeconds !== undefined)) {
     throw new TypeError('Expected an HTTPS origin, bound video, active session guard and player callbacks');
   }
 
@@ -89,8 +91,12 @@ export function createPlaybackBridge({
     pendingSeek = true;
     try {
       // Contract: synchronously accepts/rejects the command. Actual position is
-      // acknowledged only by a real seeked event from the authenticated frame.
-      if (seekToSeconds(target) !== true) { pendingSeek = false; return false; }
+      // acknowledged only by a real seeked event from the validated frame.
+      // A documented relative command receives only the four permitted deltas;
+      // the provider is responsible for respecting media bounds. Never guess a
+      // relative command or substitute a URL reload.
+      const accepted = seekToSeconds ? seekToSeconds(target) : seekBySeconds(delta);
+      if (accepted !== true) { pendingSeek = false; return false; }
       return true;
     } catch (error) {
       pendingSeek = false;
@@ -98,7 +104,7 @@ export function createPlaybackBridge({
     }
   }
   function canJump() {
-    return active() && typeof seekToSeconds === 'function' &&
+    return active() && (typeof seekToSeconds === 'function' || typeof seekBySeconds === 'function') &&
       timeMs !== null && durationMs !== null && !pendingSeek;
   }
 
