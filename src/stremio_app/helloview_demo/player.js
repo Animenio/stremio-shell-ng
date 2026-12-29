@@ -12,6 +12,21 @@
   const position = document.getElementById('position');
   const status = document.getElementById('status');
   const progress = new Map();
+  const ids = Object.freeze({
+    movie: 'movie:helloview-demo',
+    'episode-1': 'series:helloview-demo:1:1',
+    'episode-2': 'series:helloview-demo:1:2',
+  });
+  const seed = document.getElementById('resume-data').dataset;
+  const maxMs = 75000;
+  for (const [key, value] of Object.entries({
+    movie: seed.movie,
+    'episode-1': seed.episodeOne,
+    'episode-2': seed.episodeTwo,
+  })) {
+    const ms = Number(value);
+    progress.set(key, Number.isSafeInteger(ms) && ms >= 0 && ms <= maxMs ? ms / 1000 : 0);
+  }
   let selected = 'movie';
   let ready = false;
 
@@ -28,7 +43,7 @@
 
   function remember() {
     if (ready && Number.isFinite(video.currentTime)) {
-      progress.set(selected, video.ended ? 0 : video.currentTime);
+      progress.set(selected, video.ended ? 0 : Math.max(0, Math.min(maxMs / 1000, video.currentTime)));
     }
   }
 
@@ -52,7 +67,7 @@
     }
     ready = true;
     draw();
-    status.textContent = 'Premi Riproduci · video dimostrativo';
+    status.textContent = saved > 0 ? 'Riprendi da ' + clock(video.currentTime) : 'Premi Riproduci · video dimostrativo';
   });
   video.addEventListener('timeupdate', () => {
     if (ready) {
@@ -77,5 +92,16 @@
   });
   select.addEventListener('change', () => load(select.value));
 
+  // The host may read only this data object. No web-to-host message or host object.
+  Object.defineProperty(window, 'helloViewProgressSnapshot', {
+    value: () => {
+      remember();
+      return Object.fromEntries(Object.entries(ids).map(([key, id]) => [
+        id, Math.round((progress.get(key) || 0) * 1000)
+      ]));
+    },
+    writable: false,
+    configurable: false,
+  });
   load(selected);
 })();

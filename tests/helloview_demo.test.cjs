@@ -8,7 +8,7 @@ const demo = path.join(__dirname, '../src/stremio_app/helloview_demo');
 const script = fs.readFileSync(path.join(demo, 'player.js'), 'utf8');
 const html = fs.readFileSync(path.join(demo, 'player.html'), 'utf8');
 
-function fixture() {
+function fixture(saved = {}) {
   const handlers = {};
   const video = {
     currentTime: 0, duration: NaN, ended: false, src: '', currentSrc: '',
@@ -18,12 +18,19 @@ function fixture() {
   };
   const select = { value: 'movie', addEventListener(event, callback) { handlers.select = callback; } };
   const status = { textContent: '' }, position = { textContent: '' };
-  const elements = { video, clip: select, status, position };
-  vm.runInNewContext(script, { document: { getElementById: id => elements[id] } });
+  const resumeData = { dataset: {
+    movie: String(saved['movie:helloview-demo'] ?? 0),
+    episodeOne: String(saved['series:helloview-demo:1:1'] ?? 0),
+    episodeTwo: String(saved['series:helloview-demo:1:2'] ?? 0),
+  } };
+  const elements = { video, clip: select, status, position, 'resume-data': resumeData };
+  const window = {};
+  vm.runInNewContext(script, { window, document: { getElementById: id => elements[id] } });
+  const snapshot = () => JSON.parse(JSON.stringify(window.helloViewProgressSnapshot()));
   const metadata = (duration = 30) => { video.duration = duration; handlers.loadedmetadata(); };
   const tick = time => { video.currentTime = time; handlers.timeupdate(); };
   const choose = value => { select.value = value; handlers.select(); };
-  return { video, select, status, position, metadata, tick, choose, handlers };
+  return { video, select, status, position, metadata, tick, choose, handlers, snapshot };
 }
 
 test('loads only the original synthetic movie and metadata', () => {
@@ -68,4 +75,46 @@ test('uses only a local document, with a restricted policy and no Stremio bridge
   const digest = createHash('sha256').update(script).digest('base64');
   assert.ok(html.includes("script-src 'sha256-" + digest + "'"));
   assert.doesNotMatch(html + script, /chrome\.webview|stremio_server_ipc_key|<iframe|window\.open/);
+});
+
+test('a fresh page restores persistent milliseconds for each specific movie and episode', () => {
+  const first = fixture(); first.metadata(75); first.tick(23.125);
+  first.choose('episode-1'); first.metadata(75); first.tick(11.25);
+  first.choose('episode-2'); first.metadata(75); first.tick(48.5);
+  const saved = first.snapshot();
+  assert.deepEqual(saved, {
+    'movie:helloview-demo': 23125,
+    'series:helloview-demo:1:1': 11250,
+    'series:helloview-demo:1:2': 48500,
+  });
+  const reopened = fixture(saved); reopened.metadata(75);
+  assert.equal(reopened.video.currentTime, 23.125);
+  assert.match(reopened.status.textContent, /Riprendi da 00:23/);
+  reopened.choose('episode-1'); reopened.metadata(75);
+  assert.equal(reopened.video.currentTime, 11.25);
+  reopened.choose('episode-2'); reopened.metadata(75);
+  assert.equal(reopened.video.currentTime, 48.5);
+});
+test('invalid seed values and pre-metadata snapshots do not overwrite valid progress', () => {
+  const f = fixture({
+    'movie:helloview-demo': -1,
+    'series:helloview-demo:1:1': 80000,
+    'series:helloview-demo:1:2': 18000,
+  });
+  assert.deepEqual(f.snapshot(), {
+    'movie:helloview-demo': 0,
+    'series:helloview-demo:1:1': 0,
+    'series:helloview-demo:1:2': 18000,
+  });
+  f.choose('episode-2');
+  assert.equal(f.snapshot()['series:helloview-demo:1:2'], 18000);
+  f.metadata(75);
+  assert.equal(f.video.currentTime, 18);
+});
+test('snapshot reads a current seek or paused position without relying on a timeupdate event', () => {
+  const f = fixture(); f.metadata(75);
+  f.video.currentTime = 31.251;
+  assert.equal(f.snapshot()['movie:helloview-demo'], 31251);
+  f.video.ended = true; f.handlers.ended();
+  assert.equal(f.snapshot()['movie:helloview-demo'], 0);
 });

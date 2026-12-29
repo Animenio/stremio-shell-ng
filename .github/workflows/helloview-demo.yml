@@ -1,4 +1,4 @@
-name: HelloView 4.0 alpha - Windows validation
+name: HelloView 4.0 alpha - Persistent resume validation
 
 on:
   push:
@@ -43,6 +43,6 @@ jobs:
           Get-ChildItem demo-artifact -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content demo-artifact/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: helloview-4-alpha-windows-x64
+          name: helloview-4-alpha-resume-windows-x64
           path: demo-artifact/
           retention-days: 7

@@ -1,11 +1,19 @@
 //! Experimental, unprivileged WebView2 player for HelloView's generated test clips.
 //! No Stremio IPC, arbitrary URL input, stream inspection, or provider-specific code.
 
+mod progress;
+
 use super::window_helper::WindowStyle;
 use anyhow::{anyhow, Context, Result};
 use native_windows_gui as nwg;
 use once_cell::unsync::OnceCell;
-use std::{cell::RefCell, mem, rc::Rc};
+use progress::{Progress, ProgressStore};
+use std::{
+    cell::{Cell, RefCell},
+    mem,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 use webview2::{Controller, EnvironmentBuilder, MoveFocusReason, PermissionState};
 use winapi::{shared::windef::HWND, um::winuser::GetClientRect};
 
@@ -18,8 +26,68 @@ fn allow_navigation(uri: &str) -> bool {
     uri == "about:blank"
 }
 
-fn demo_page() -> String {
-    PAGE.replace("<!-- PLAYER_SCRIPT -->", SCRIPT)
+fn demo_page(saved: Progress) -> String {
+    PAGE.replace("__MOVIE_MS__", &saved.movie.to_string())
+        .replace("__EPISODE_ONE_MS__", &saved.episode_one.to_string())
+        .replace("__EPISODE_TWO_MS__", &saved.episode_two.to_string())
+        .replace("<!-- PLAYER_SCRIPT -->", SCRIPT)
+}
+
+struct ProgressSync {
+    store: RefCell<ProgressStore>,
+    pending: Cell<bool>,
+    serial: Cell<u64>,
+}
+
+impl ProgressSync {
+    fn new(store: ProgressStore) -> Self {
+        Self {
+            store: RefCell::new(store),
+            pending: Cell::new(false),
+            serial: Cell::new(0),
+        }
+    }
+
+    fn request(self: &Rc<Self>, controller: &Controller, closing: bool, quit: bool) -> bool {
+        if self.pending.get() && !closing {
+            return false;
+        }
+        let Ok(webview) = controller.get_webview() else {
+            return false;
+        };
+        if !webview.get_source().is_ok_and(|uri| allow_navigation(&uri)) {
+            return false;
+        }
+        let serial = self.serial.get() + 1;
+        self.serial.set(serial);
+        self.pending.set(true);
+        let sync = self.clone();
+        let script = if closing {
+            "(() => { document.querySelector('video')?.pause(); if(document.fullscreenElement) document.exitFullscreen(); return window.helloViewProgressSnapshot?.() ?? null; })()"
+        } else {
+            "window.helloViewProgressSnapshot?.() ?? null"
+        };
+        let result = webview.execute_script(script, move |json| {
+            // Ignore any older asynchronous result if a final snapshot superseded it.
+            if sync.serial.get() == serial {
+                sync.pending.set(false);
+                if let Some(snapshot) = Progress::from_snapshot(&json) {
+                    if let Err(error) = sync.store.borrow_mut().save(snapshot) {
+                        eprintln!("Cannot save HelloView demo progress: {error}");
+                    }
+                }
+            }
+            if quit {
+                nwg::stop_thread_dispatch();
+            }
+            Ok(())
+        });
+        if result.is_err() {
+            self.pending.set(false);
+            return false;
+        }
+        true
+    }
 }
 
 fn fit(controller: &Controller, hwnd: HWND) {
@@ -34,6 +102,7 @@ fn configure(
     controller: &Controller,
     hwnd: HWND,
     fullscreen: Rc<RefCell<WindowStyle>>,
+    saved: Progress,
 ) -> webview2::Result<()> {
     let webview = controller.get_webview()?;
     let settings = webview.get_settings()?;
@@ -63,7 +132,7 @@ fn configure(
 
     fit(controller, hwnd);
     controller.put_is_visible(true)?;
-    webview.navigate_to_string(&demo_page())?;
+    webview.navigate_to_string(&demo_page(saved))?;
     Ok(())
 }
 
@@ -71,6 +140,7 @@ pub struct DemoWindow {
     window: Rc<nwg::Window>,
     controller: Rc<OnceCell<Controller>>,
     handler: nwg::EventHandler,
+    _timer: nwg::AnimationTimer,
 }
 
 impl DemoWindow {
@@ -89,11 +159,14 @@ impl DemoWindow {
             }
         }
         // Use the ordinary Edge security defaults and a dedicated data directory.
-        let profile = dirs::data_local_dir()
+        let data_dir = dirs::data_local_dir()
             .context("Local application data directory is unavailable")?
-            .join("HelloView4")
-            .join("WebView2Demo");
+            .join("HelloView4");
+        let profile = data_dir.join("WebView2Demo");
         std::fs::create_dir_all(&profile).context("Cannot create isolated WebView2 data folder")?;
+        let store = ProgressStore::open(data_dir.join("playback-progress.json"));
+        let saved = store.seed();
+        let sync = Rc::new(ProgressSync::new(store));
 
         let mut window = nwg::Window::default();
         nwg::Window::builder()
@@ -105,6 +178,14 @@ impl DemoWindow {
             .map_err(|error| anyhow!("Cannot create demo window: {error:?}"))?;
         let window = Rc::new(window);
         let hwnd = window.handle.hwnd().context("Cannot obtain demo HWND")?;
+        let mut timer = nwg::AnimationTimer::default();
+        nwg::AnimationTimer::builder()
+            .parent(window.handle)
+            .interval(Duration::from_secs(3))
+            .active(true)
+            .build(&mut timer)
+            .map_err(|error| anyhow!("Cannot create progress timer: {error:?}"))?;
+        let timer_handle = timer.handle;
         let controller = Rc::new(OnceCell::<Controller>::new());
         let fullscreen = Rc::new(RefCell::new(WindowStyle::default()));
 
@@ -118,7 +199,7 @@ impl DemoWindow {
                 let setup = environment.and_then(|environment| {
                     environment.create_controller(hwnd, move |result| {
                         let setup = result.and_then(|controller| {
-                            configure(&controller, hwnd, style)?;
+                            configure(&controller, hwnd, style, saved)?;
                             if let Err(controller) = slot.set(controller) {
                                 controller.close().ok();
                             }
@@ -140,7 +221,21 @@ impl DemoWindow {
         let event_window = window.clone();
         let event_controller = controller.clone();
         let event_style = fullscreen;
+        let closing_since = Cell::new(None::<Instant>);
         let handler = nwg::full_bind_event_handler(&window.handle, move |event, data, handle| {
+            if handle == timer_handle && event == nwg::Event::OnTimerTick {
+                if let Some(start) = closing_since.get() {
+                    // Do not hold the standalone client open if WebView2 stops responding.
+                    if start.elapsed() >= Duration::from_secs(4) {
+                        nwg::stop_thread_dispatch();
+                    }
+                } else if event_window.visible() {
+                    if let Some(controller) = event_controller.get() {
+                        sync.request(controller, false, false);
+                    }
+                }
+                return;
+            }
             if handle != event_window.handle {
                 return;
             }
@@ -154,20 +249,15 @@ impl DemoWindow {
                     if let nwg::EventData::OnWindowClose(data) = data {
                         data.close(false);
                     }
-                    if let Some(controller) = event_controller.get() {
-                        if let Ok(webview) = controller.get_webview() {
-                            // This script runs only in the bundled demo page.
-                            webview
-                                .execute_script(
-                                    "document.querySelector('video')?.pause(); if(document.fullscreenElement) document.exitFullscreen();",
-                                    |_| Ok(()),
-                                )
-                                .ok();
-                        }
+                    if quit_on_close {
+                        closing_since.set(Some(Instant::now()));
                     }
+                    let saving = event_controller
+                        .get()
+                        .is_some_and(|controller| sync.request(controller, true, quit_on_close));
                     event_style.borrow_mut().set_full_screen(hwnd, false);
                     event_window.set_visible(false);
-                    if quit_on_close {
+                    if quit_on_close && !saving {
                         nwg::stop_thread_dispatch();
                     }
                 }
@@ -179,6 +269,7 @@ impl DemoWindow {
             window,
             controller,
             handler,
+            _timer: timer,
         })
     }
 
@@ -205,7 +296,7 @@ impl Drop for DemoWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::{allow_navigation, demo_page};
+    use super::{allow_navigation, demo_page, Progress};
 
     #[test]
     fn only_bundled_document_can_navigate() {
@@ -223,8 +314,21 @@ mod tests {
     }
 
     #[test]
+    fn native_progress_seed_is_rendered_as_three_numeric_attributes() {
+        let html = demo_page(Progress {
+            movie: 21500,
+            episode_one: 7000,
+            episode_two: 43800,
+        });
+        assert!(html.contains("data-movie=\"21500\""));
+        assert!(html.contains("data-episode-one=\"7000\""));
+        assert!(html.contains("data-episode-two=\"43800\""));
+        assert!(!html.contains("__EPISODE_ONE_MS__"));
+    }
+
+    #[test]
     fn page_contains_only_intended_media_and_no_host_bridge() {
-        let html = demo_page();
+        let html = demo_page(Progress::default());
         assert!(html.contains("default-src 'none'"));
         assert!(html.contains("media-src https://helloview-native-demo.onrender.com/demo-media/"));
         assert!(html.contains("movie.mp4"));
@@ -233,5 +337,6 @@ mod tests {
         assert!(!html.contains("<!-- PLAYER_SCRIPT -->"));
         assert!(!html.contains("chrome.webview"));
         assert!(!html.contains("stremio_server_ipc_key"));
+        assert!(!html.contains("__MOVIE_MS__"));
     }
 }
