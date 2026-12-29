@@ -90,6 +90,7 @@ pub struct MainWindow {
     pub webui_ready: Cell<bool>,
     pub webui_retries: Cell<usize>,
     pub webui_generation: Cell<u64>,
+    pub helloview_demo: RefCell<Option<super::helloview_demo::DemoWindow>>,
     #[nwg_resource]
     pub embed: nwg::EmbedResource,
     #[nwg_resource(source_embed: Some(&data.embed), source_embed_str: Some("MAINICON"))]
@@ -120,6 +121,7 @@ pub struct MainWindow {
         (tray_exit, OnMenuItemSelected): [Self::on_exit],
         (tray_show_hide, OnMenuItemSelected): [Self::on_show_hide],
         (tray_topmost, OnMenuItemSelected): [Self::on_toggle_topmost],
+        (tray_helloview_demo, OnMenuItemSelected): [Self::on_show_helloview_demo],
     )]
     pub tray: SystemTray,
     #[nwg_partial(parent: window)]
@@ -974,6 +976,22 @@ impl MainWindow {
                 self.tray
                     .tray_topmost
                     .set_checked((saved_style.ex_style as u32 & WS_EX_TOPMOST) == WS_EX_TOPMOST);
+            }
+        }
+    }
+    fn on_show_helloview_demo(&self) {
+        let Ok(mut demo) = self.helloview_demo.try_borrow_mut() else {
+            return;
+        };
+        if let Some(window) = demo.as_ref() {
+            window.show();
+            return;
+        }
+        match super::helloview_demo::DemoWindow::new(false) {
+            Ok(window) => *demo = Some(window),
+            Err(error) => {
+                drop(demo);
+                nwg::simple_message("HelloView 4.0", &error.to_string());
             }
         }
     }

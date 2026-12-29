@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-//dnVvjmqm9noZgsU2AEjb0brDAWSbsTmpLl7T6HSPU='; style-src 'unsafe-inline'; media-src https://helloview-native-demo.onrender.com/demo-media/; frame-src 'none'; form-action 'none'; base-uri 'none'; connect-src 'none'">
+  <title>HelloView 4.0</title>
+  <style>
+    :root { color-scheme: dark; font-family: Segoe UI, sans-serif; background: #101216; color: #f3f5f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; padding: 18px; gap: 12px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    h1 { font-size: 19px; margin: 0; font-weight: 600; }
+    label { color: #b6bdc9; font-size: 13px; }
+    select { background: #242a33; color: #f3f5f8; border: 1px solid #444d5c; border-radius: 6px; padding: 7px; margin-left: 8px; }
+    video { display: block; width: 100%; flex: 1; min-height: 0; max-height: calc(100vh - 112px); aspect-ratio: 16/9; background: #050608; border-radius: 8px; object-fit: contain; }
+    video:fullscreen { max-height: none; width: 100%; height: 100%; border-radius: 0; }
+    footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: #b6bdc9; font-size: 13px; }
+    #position { font-variant-numeric: tabular-nums; color: #eef0f3; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>HelloView · Demo WebView2</h1>
+    <label>Contenuto <select id="clip">
+      <option value="movie">Film dimostrativo</option>
+      <option value="episode-1">Serie dimostrativa — S1 E1</option>
+      <option value="episode-2">Serie dimostrativa — S1 E2</option>
+    </select></label>
+  </header>
+  <video id="video" controls preload="metadata" playsinline controlslist="nodownload" disablepictureinpicture></video>
+  <footer>
+    <span id="status" role="status">Caricamento…</span>
+    <span id="position">00:00 / --:--</span>
+  </footer>
+  <script><!-- PLAYER_SCRIPT --></script>
+</body>
+</html>

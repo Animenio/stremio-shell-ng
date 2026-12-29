@@ -21,6 +21,8 @@ use crate::stremio_app::{
 #[clap(version)]
 struct Opt {
     command: Option<String>,
+    #[clap(long, help = "Open the isolated HelloView video demonstration only")]
+    helloview_demo: bool,
     #[clap(
         long,
         help = "Start the app only in system tray and keep the window hidden"
@@ -57,6 +59,18 @@ fn main() {
     nwg::enable_visual_styles();
 
     let opt = Opt::parse();
+
+    // The local demo never starts the Stremio server, updater or IPC bridge.
+    if opt.helloview_demo {
+        nwg::init().expect("Failed to init Native Windows GUI");
+        match stremio_app::helloview_demo::DemoWindow::new(true) {
+            Ok(_demo) => nwg::dispatch_thread_events(),
+            Err(error) => {
+                nwg::simple_message("HelloView 4.0", &error.to_string());
+            }
+        }
+        return;
+    }
 
     std::env::set_var(
         SERVER_IPC_KEY,
