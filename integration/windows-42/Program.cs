@@ -192,8 +192,24 @@ internal sealed class HostWindow : Form
         string guard = "location.origin===" + json.Serialize(FixtureOrigin) + "&&location.pathname==='/adapter-demo/player'&&new URLSearchParams(location.search).get('clip')===" + json.Serialize(clip);
         await frame.ExecuteScriptAsync("if(" + guard + "){let v=document.getElementById('video');v.muted=true;v.play().catch(()=>{});}");
         await WaitFor(async () => await frame.ExecuteScriptAsync("Boolean(document.getElementById('video')?.currentTime>0.3)") == "true", 20, "Original video did not start");
-        await frame.ExecuteScriptAsync("if(" + guard + "){let v=document.getElementById('video');v.pause();v.currentTime=" + seconds + ";}");
-        await WaitFor(async () => Math.Abs(await CoreOffset(id, videoId) - seconds * 1000) <= 1200, 20, "Core offset did not follow paused seek");
+        // Verify that the new episode has actually populated Core, rather than
+        // seeking in the first few hundred milliseconds of a route transition.
+        // This is an extra acceptance condition, not a bypass of the seek check.
+        try {
+            await WaitFor(async () => await CoreOffset(id, videoId) >= 300, 20, "Core did not receive initial playback for " + clip);
+            await frame.ExecuteScriptAsync("if(" + guard + "){document.getElementById('video').pause();}");
+            await WaitFor(async () => await frame.ExecuteScriptAsync("Boolean(document.getElementById('video')?.paused)") == "true", 8, "Pause did not take effect");
+            await frame.ExecuteScriptAsync("if(" + guard + "){document.getElementById('video').currentTime=" + seconds + ";}");
+            await WaitFor(async () => await frame.ExecuteScriptAsync("Boolean(!document.getElementById('video')?.seeking && Math.abs(document.getElementById('video')?.currentTime-" + seconds + ")<0.25)") == "true", 15, "Video did not complete forward seek");
+            await WaitFor(async () => Math.Abs(await CoreOffset(id, videoId) - seconds * 1000) <= 1200, 20, "Core offset did not follow paused seek");
+        } catch {
+            // Diagnostics are for this original fixture only, do not log
+            // credentials, library data unrelated to this selection, or URLs.
+            Console.WriteLine("HELLOVIEW42_SEEK_DIAG " + clip + " offset=" + await CoreOffset(id, videoId) +
+                " video=" + await frame.ExecuteScriptAsync("JSON.stringify({time:document.getElementById('video')?.currentTime,paused:document.getElementById('video')?.paused,seeking:document.getElementById('video')?.seeking})") +
+                " status=" + await web.CoreWebView2.ExecuteScriptAsync("document.querySelector('section header [role=status]')?.textContent || ''"));
+            throw;
+        }
         await frame.ExecuteScriptAsync("if(" + guard + "){document.getElementById('video').currentTime=" + (seconds - 8) + ";}");
         await WaitFor(async () => Math.Abs(await CoreOffset(id, videoId) - (seconds - 8) * 1000) <= 1200, 20, "Core offset did not follow backward seek");
         await NavigateLocal("/");
