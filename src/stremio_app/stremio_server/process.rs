@@ -151,11 +151,11 @@ fn run_server(
     let stdout_sender = sender.clone();
     let stdout_logs = logs.clone();
     let stdout_thread =
-        thread::spawn(move || read_output(stdout, true, &stdout_sender, &stdout_logs));
+        thread::spawn(move || read_output(stdout, true, require_ui, &stdout_sender, &stdout_logs));
     let stderr_sender = sender.clone();
     let stderr_logs = logs.clone();
     let stderr_thread =
-        thread::spawn(move || read_output(stderr, false, &stderr_sender, &stderr_logs));
+        thread::spawn(move || read_output(stderr, false, require_ui, &stderr_sender, &stderr_logs));
 
     let mut deadline = Some(Instant::now() + timeout);
     let mut local_ui_ready = !require_ui;
@@ -216,7 +216,13 @@ fn run_server(
     result
 }
 
-fn read_output(output: impl Read, stdout: bool, sender: &Sender<Message>, logs: &Logs) {
+fn read_output(
+    output: impl Read,
+    stdout: bool,
+    desktop: bool,
+    sender: &Sender<Message>,
+    logs: &Logs,
+) {
     for line in BufReader::with_capacity(SRV_BUFFER_SIZE, output).lines() {
         let line = match line {
             Ok(line) => line,
@@ -229,6 +235,27 @@ fn read_output(output: impl Read, stdout: bool, sender: &Sender<Message>, logs: 
                     .ok();
                 return;
             }
+        };
+        // Server logs may include local paths, private URLs and IPC keys.
+        // Only forward known diagnostics and validated readiness signals.
+        let line = if !desktop || (stdout && line == UI_READY) {
+            line
+        } else if stdout && line.starts_with(READY_PREFIX) {
+            if parse_endpoint(&line[READY_PREFIX.len()..]).is_none() {
+                sender
+                    .send(Message::OutputError("Invalid local server endpoint".into()))
+                    .ok();
+                return;
+            }
+            line
+        } else if line.starts_with("HelloView local UI failed:") {
+            if line.contains("EADDRINUSE") {
+                "EADDRINUSE: la porta locale 11479 è già in uso.".to_owned()
+            } else {
+                "Impossibile avviare l'interfaccia locale di HelloView.".to_owned()
+            }
+        } else {
+            continue;
         };
         if stdout {
             writeln!(std::io::stdout(), "{line}").ok();
@@ -374,6 +401,21 @@ mod tests {
             process.events.recv_timeout(Duration::from_millis(200)),
             Err(RecvTimeoutError::Timeout)
         ));
+    }
+
+    #[test]
+    fn desktop_failure_does_not_repeat_arbitrary_server_output() {
+        let process = ServerProcess::new_with_local_ui(
+            || {
+                Ok(script_command("console.error('untrusted-path'); console.error('HelloView local UI failed: EADDRINUSE'); process.exitCode = 1"))
+            },
+            TEST_TIMEOUT,
+            || {},
+        );
+        process.start();
+        let error = failed(&process);
+        assert!(error.contains("EADDRINUSE"));
+        assert!(!error.contains("untrusted-path"));
     }
 
     #[test]

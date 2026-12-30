@@ -47509,9 +47509,13 @@
             }), res.end();
         })), enginefs.router.use("/proxy", proxy.getRouter());
         var app = enginefs.app(), server = (http = __webpack_require__(10), enginefs._server = http.createServer(app)), port = 11470;
-        server.listen(port), server.on("error", (function(err) {
+        function listenEngine() {
+            if (process.helloViewListen) return process.helloViewListen(server, port);
+            server.listen(port);
+        }
+        listenEngine(), server.on("error", (function(err) {
             if (0 === port) return console.error(err);
-            console.warn(err), port = port < 11474 ? port + 1 : 0, server.listen(port);
+            console.warn(err), port = port < 11474 ? port + 1 : 0, listenEngine();
         })), http.globalAgent.maxSockets = 40;
         const nzbHttp = __webpack_require__(1089);
         server.on("listening", (function() {

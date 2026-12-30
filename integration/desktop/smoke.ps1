@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory, [switch]$Conflict)
 $ErrorActionPreference = 'Stop'
 $directory = (Resolve-Path -LiteralPath $Directory).Path
 $exe = Join-Path $directory 'HelloView.exe'
@@ -9,8 +9,14 @@ $logs = Join-Path ([IO.Path]::GetTempPath()) ('HV-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $logs | Out-Null
 $stderr = Join-Path $logs 'stderr.log'
 $stdout = Join-Path $logs 'stdout.log'
-$p = Start-Process -FilePath $exe -ArgumentList '--helloview-desktop --helloview-desktop-smoke --no-splash' -WindowStyle Hidden -WorkingDirectory $logs -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+$p = $null
+if ($Conflict) {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,11470)
+    $listener.ExclusiveAddressUse = $true
+    $listener.Start()
+}
 try {
+    $p = Start-Process -FilePath $exe -ArgumentList '--helloview-desktop --helloview-desktop-smoke --no-splash' -WindowStyle Hidden -WorkingDirectory $logs -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     if (!$p.WaitForExit(150000)) { throw 'Desktop startup timed out' }
     $p.WaitForExit()
     if ($p.ExitCode -ne 0) { throw "Desktop startup failed ($($p.ExitCode))" }
@@ -18,11 +24,12 @@ try {
         if (!(Select-String -LiteralPath $stderr -SimpleMatch $marker -Quiet)) { throw "Missing $marker" }
     }
 } finally {
-    if (!$p.HasExited) { $p.Kill($true); $p.WaitForExit() }
+    if ($Conflict) { $listener.Stop() }
+    if ($p -and !$p.HasExited) { $p.Kill($true); $p.WaitForExit() }
     # Never publish unfiltered upstream runtime output.
     Get-Content $stderr | Where-Object { $_ -match '^(Desktop smoke:|HELLOVIEW_DESKTOP_SMOKE_PASS)' }
 }
-foreach ($port in 11479,11470) {
+foreach ($port in 11479,11470,11471) {
     for ($i=0; $i -lt 30; $i++) {
         $client = [Net.Sockets.TcpClient]::new()
         try { $client.Connect('127.0.0.1',$port) } catch { break } finally { $client.Dispose() }

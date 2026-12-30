@@ -77,12 +77,45 @@ function createLocalUiServer(directory) {
   });
   return server;
 }
-module.exports = { createLocalUiServer, HOST, PORT, READY };
+// EngineFS merges this file into its own defaults before serializing /settings.
+// Preserve the original bytes if the file cannot satisfy the Core schema.
+function recoverSettings(directory) {
+  const file = path.join(directory, 'server-settings.json');
+  if (!fs.existsSync(file)) return null;
+  const bytes = fs.readFileSync(file);
+  let obj;
+  try { obj = JSON.parse(bytes.toString('utf8')); } catch { obj = null; }
+  const valid = obj && typeof obj === 'object' && !Array.isArray(obj) &&
+    ['appPath','cacheRoot','remoteHttps'].every(k => !(k in obj) || typeof obj[k] === 'string') &&
+    ['btMaxConnections','btHandshakeTimeout','btRequestTimeout','btMinPeersForStable']
+      .every(k => !(k in obj) || (Number.isSafeInteger(obj[k]) && obj[k] >= 0)) &&
+    ['btDownloadSpeedSoftLimit','btDownloadSpeedHardLimit'].every(k => !(k in obj) || Number.isFinite(obj[k])) &&
+    (obj.cacheSize == null || Number.isFinite(obj.cacheSize)) &&
+    (!('proxyStreamsEnabled' in obj) || typeof obj.proxyStreamsEnabled === 'boolean');
+  if (valid) return null;
+  const backup = file + '.' + require('node:crypto').randomUUID() + '.bak';
+  fs.renameSync(file, backup);
+  fs.writeFileSync(file, '{}\n', {flag:'wx'});
+  return backup;
+}
+module.exports = { createLocalUiServer, recoverSettings, HOST, PORT, READY };
 if (process.env.HELLOVIEW_LOCAL_UI_PRELOAD === '1') {
   // Clear the activation flag so subprocesses cannot inadvertently start another server.
   delete process.env.HELLOVIEW_LOCAL_UI_PRELOAD;
   try {
     const server = createLocalUiServer(path.join(__dirname, 'web'));
+    if (process.env.SETTINGS_PATH) recoverSettings(process.env.SETTINGS_PATH);
+    // On Windows a wildcard bind can succeed even when a different
+    // process already owns the IPv4 loopback endpoint. Check the address
+    // advertised to Core first, retaining EngineFS's normal LAN listener.
+    process.helloViewListen = (engine, port) => {
+      const probe = require('node:net').createServer(socket => socket.destroy());
+      probe.once('error', error => engine.emit('error', error));
+      probe.listen(port, HOST, () => {
+        const available = probe.address().port;
+        probe.close(() => engine.listen(available));
+      });
+    };
     server.once('error', error => {
       console.error('HelloView local UI failed:', error.message);
       process.exit(1);

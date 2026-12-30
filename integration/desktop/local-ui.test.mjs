@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -8,6 +8,21 @@ import http from 'node:http';
 import localUi from './local-ui.cjs';
 
 const { createLocalUiServer, HOST, PORT, READY } = localUi;
+test('malformed isolated settings are preserved for recovery while valid preferences stay intact', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'helloview-settings-'));
+    t.after(() => rmSync(dir,{recursive:true,force:true}));
+    const file = join(dir,'server-settings.json');
+    const valid = '{"cacheSize":0,"remoteHttps":"","transcodeProfile":null}';
+    writeFileSync(file,valid);
+    assert.equal(localUi.recoverSettings(dir),null);
+    assert.equal(readFileSync(file,'utf8'),valid);
+    for (const damaged of ['{','null','[]','{"btMaxConnections":false}','{"cacheRoot":42}']) {
+        writeFileSync(file,damaged);
+        const backup = localUi.recoverSettings(dir);
+        assert.equal(readFileSync(backup,'utf8'),damaged);
+        assert.deepEqual(JSON.parse(readFileSync(file,'utf8')),{});
+    }
+});
 test('desktop origin and readiness marker are fixed', () => {
     assert.equal(HOST, '127.0.0.1');
     assert.equal(PORT, 11479);

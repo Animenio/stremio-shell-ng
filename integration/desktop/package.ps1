@@ -38,6 +38,7 @@ node integration/desktop/check-server.mjs "$clean"
 if ($LASTEXITCODE -ne 0) { throw 'Server CORS regression' }
 & "$PSScriptRoot/smoke.ps1" -Directory $clean
 & "$PSScriptRoot/smoke.ps1" -Directory $clean
+& "$PSScriptRoot/smoke.ps1" -Directory $clean -Conflict
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (Test-Path -LiteralPath $compiler) {
     & $compiler /Qp setup/HelloView.iss
