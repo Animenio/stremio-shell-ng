@@ -43,23 +43,33 @@ pub fn paths(smoke: bool) -> Result<(PathBuf, PathBuf), String> {
     if !bundle.join("index.html").is_file() {
         return Err("Missing bundled web/index.html. Extract the entire package.".to_owned());
     }
-    // The upstream server assumes its roaming settings directory already exists
-    // when persisting defaults on the first launch. Never overwrite user settings.
-    let server_settings = dirs::config_dir()
-        .ok_or("Cannot locate roaming application data")?
-        .join("stremio")
-        .join("stremio-server");
-    std::fs::create_dir_all(&server_settings).map_err(|error| {
-        format!("Cannot initialize the Stremio server settings directory: {error}")
-    })?;
-    let profile = if smoke {
+    let base = if smoke {
         std::env::temp_dir().join(format!("HelloView-smoke-{}", uuid::Uuid::new_v4()))
     } else {
         dirs::data_local_dir()
             .ok_or("Cannot locate local application data")?
             .join("HelloViewDesktop")
-            .join("WebView2")
     };
+    let profile = base.join("WebView2");
+    // Upstream server.js supports SETTINGS_PATH and merges an existing JSON
+    // object into its internal defaults. Initialize only the isolated fork file,
+    // never replace existing settings and never edit the official client's file.
+    let server_settings = base.join("ServerSettings");
+    std::fs::create_dir_all(&server_settings).map_err(|error| {
+        format!("Cannot initialize HelloView server settings: {error}")
+    })?;
+    let file = server_settings.join("server-settings.json");
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(file) {
+        Ok(mut file) => {
+            use std::io::Write;
+            file.write_all(b"{}\n").map_err(|error| error.to_string())?;
+            file.sync_all().map_err(|error| error.to_string())?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(format!("Cannot initialize the settings file: {error}")),
+    }
+    // This environment is inherited by the fork's original local server process.
+    std::env::set_var("SETTINGS_PATH", &server_settings);
     Ok((bundle, profile))
 }
 

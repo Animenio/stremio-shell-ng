@@ -82,6 +82,17 @@ jobs:
       - name: Real Desktop startup - native server, WebView2, shell IPC and Core streaming-server ready
         run: |
           $p = Start-Process -FilePath (Join-Path $PWD 'package/stremio-shell-ng.exe') -ArgumentList '--helloview-desktop --helloview-desktop-smoke --no-splash' -WorkingDirectory (Join-Path $PWD 'package') -PassThru -RedirectStandardOutput desktop-stdout.log -RedirectStandardError desktop-stderr.log
+          # Independent read-only diagnostic: only schema keys, never values.
+          for ($i = 0; $i -lt 10 -and -not $p.HasExited; $i++) {
+            try {
+              $settings = Invoke-RestMethod -Uri 'http://127.0.0.1:11470/settings' -TimeoutSec 2
+              Write-Output ("Local /settings response keys: " + ($settings.PSObject.Properties.Name -join ', '))
+              Write-Output ("Settings values keys: " + ($settings.values.PSObject.Properties.Name -join ', '))
+              break
+            } catch {
+              Start-Sleep -Seconds 1
+            }
+          }
           if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Get-Content desktop-stdout.log,desktop-stderr.log; throw 'Desktop startup timed out' }
           Get-Content desktop-stdout.log,desktop-stderr.log
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path desktop-stderr.log -Pattern 'HELLOVIEW_DESKTOP_SMOKE_PASS' -Quiet)) { throw 'Real native Desktop startup check failed' }

@@ -25,6 +25,8 @@ replace('src/App/ShellOpenHandler.ts',
         if ((${desktop}) && initialized) {
             send('helloview-desktop-core-state', {
                 state: streamingServer.settings?.type || 'none',
+                error: streamingServer.settings?.type === 'Err'
+                    ? (JSON.stringify(streamingServer.settings.content) || '').slice(0, 400) : null,
                 selected: streamingServer.selected?.transportUrl || null,
             });
         }

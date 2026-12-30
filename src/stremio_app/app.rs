@@ -551,6 +551,24 @@ impl MainWindow {
                                 _ => "none",
                             };
                             eprintln!("Desktop smoke: Core settings = {state_label}, selected local server matches = {same_server}");
+                            if state == "Err" {
+                                let error = msg.get_params().and_then(|params| params.get("error"))
+                                    .and_then(|value| value.as_str()).unwrap_or("unreported");
+                                // Fixed guest-only smoke profile. Log a bounded category,
+                                // not the payload (which may contain request details).
+                                let category = if error.contains("missing field") {
+                                    "missing field"
+                                } else if error.contains("invalid type") {
+                                    "invalid type"
+                                } else if error.to_lowercase().contains("fetch") || error.to_lowercase().contains("network") {
+                                    "fetch/network"
+                                } else if error.to_lowercase().contains("deserialize") || error.to_lowercase().contains("json") {
+                                    "JSON/deserialization"
+                                } else {
+                                    "other"
+                                };
+                                eprintln!("Desktop smoke: Core settings error category = {category}");
+                            }
                             core_settings_ready = state == "Ready" && same_server;
                         }
                     }
