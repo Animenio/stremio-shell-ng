@@ -1,6 +1,7 @@
 // External page handoff. No media retrieval, stream extraction, proxy, or
 // provider-side injection. The URL must come from the user's installed addon.
 export const LINK_ADDON_ID = 'com.eugenio.vixsrc';
+export const LINK_MANIFEST = 'https://helloview.onrender.com/manifest.json';
 export const LINK_ORIGIN = 'https://vixsrc.to';
 const idPattern = /^(?:tt[0-9]{7,16}|tmdb:[1-9][0-9]{0,15})$/;
 const providerIdPattern = /^(?:tt[0-9]{7,16}|[1-9][0-9]{0,15})$/;
@@ -14,7 +15,7 @@ function httpsAddress(text) {
   } catch { return null; }
 }
 function installedAddon(addons, url) {
-  return httpsAddress(url) && Array.isArray(addons) && addons.some(addon =>
+  return url === LINK_MANIFEST && Array.isArray(addons) && addons.some(addon =>
     addon?.manifest?.id === LINK_ADDON_ID && addon?.transportUrl === url);
 }
 function pureExternal(stream) {
@@ -42,7 +43,8 @@ export function identifyLinked(params, stream, addons) {
       !httpsAddress(params.metaTransportUrl) || !pureExternal(stream) ||
       typeof params.id !== 'string' || !idPattern.test(params.id) || typeof params.videoId !== 'string') return null;
   const url = httpsAddress(stream.externalUrl);
-  if (!url || url.origin !== LINK_ORIGIN || !validQuery(url)) return null;
+  if (!url || url.origin !== LINK_ORIGIN || url.href !== stream.externalUrl ||
+      stream.externalUrl.includes('#') || !validQuery(url)) return null;
   const parts = url.pathname.replace(/\/$/,'').split('/').slice(1);
   if (!providerIdPattern.test(parts[1] || '')) return null;
   if (params.id.startsWith('tmdb:') && params.id.slice(5) !== parts[1]) return null;
@@ -93,6 +95,25 @@ export function activeLinked(player, fixture, routeActive, addons) {
       player.metaItem.content?.id !== fixture.id || player.libraryItem?._id !== fixture.id) return null;
   return fixture.key;
 }
+// Use Core's detail links. Never synthesize a provider URL for another episode.
+export function episodeLinks(fixture, videos) {
+  const result = {prev:null,next:null};
+  if (fixture.type !== 'series' || !Array.isArray(videos)) return result;
+  const episodes = videos.filter(v => !v.upcoming && Number.isSafeInteger(v.season) &&
+    Number.isSafeInteger(v.episode) && v.id === [fixture.id,v.season,v.episode].join(':'))
+    .sort((a,b) => a.season-b.season || a.episode-b.episode);
+  const i = episodes.findIndex(v => v.id === fixture.videoId);
+  if (i < 0) return result;
+  for (const [direction,video] of [['prev',episodes[i-1]],['next',episodes[i+1]]]) {
+    const link = video?.deepLinks?.metaDetailsStreams;
+    if (typeof link !== 'string') continue;
+    try {
+      if (decodeURIComponent(link) === '#/detail/series/' + fixture.id + '/' + video.id) result[direction] = link;
+    } catch { /* skip malformed metadata */ }
+  }
+  return result;
+}
+
 export function linkedFrameUrl(fixture, libraryItem, selectedStream) {
   if (!fixture || fixture.kind !== 'linked' || !pureExternal(selectedStream) ||
       selectedStream.externalUrl !== fixture.externalUrl) throw new TypeError('Unexpected external selection');

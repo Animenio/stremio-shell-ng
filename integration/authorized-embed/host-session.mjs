@@ -6,7 +6,7 @@ import { createPlaybackBridge } from './playback-bridge.mjs';
 // callbacks for the selected catalog item and episode. No user/account API.
 export function bindAuthorizedPlayer({
   eventTarget, frameWindow, origin, videoId, device, selectionKey, pinReportedVideoId = false,
-  getActiveSelection, callbacks, seekToSeconds, seekBySeconds,
+  getActiveSelection, callbacks, seekToSeconds, seekBySeconds, resumeMs,
   onStateChange = () => {}, onSeekTimeout = () => {},
   timeoutMs = 3000, setTimer = setTimeout, clearTimer = clearTimeout,
 }) {
@@ -22,7 +22,7 @@ export function bindAuthorizedPlayer({
   const isActive = () => !disposed && getActiveSelection() === selectionKey;
   const bridge = createPlaybackBridge({
     origin, frameWindow, videoId, device, isActive, callbacks, pinReportedVideoId,
-    seekToSeconds, seekBySeconds,
+    seekToSeconds, seekBySeconds, resumeMs,
   });
 
   function stopTimer() {

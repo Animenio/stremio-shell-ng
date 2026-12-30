@@ -9,7 +9,7 @@ const COMPLETION_TOLERANCE_MS = 1000;
 
 export function createPlaybackBridge({
   origin, frameWindow, videoId, device, isActive, callbacks, seekToSeconds, seekBySeconds,
-  pinReportedVideoId = false,
+  pinReportedVideoId = false, resumeMs = 0,
 }) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.origin !== origin || !frameWindow ||
@@ -57,12 +57,16 @@ export function createPlaybackBridge({
     const time = Math.round(d.currentTime * 1000);
     const duration = Math.round(d.duration * 1000);
     if (duration <= 0) return false;
+    // Some embeds emit their initial zero before honoring startAt. Do not
+    // move the library backwards unless playback at resume was confirmed.
+    if (timeMs === null && resumeMs > 0 && (time === 0 || time + 1500 < resumeMs)) return false;
     if (d.event === 'ended' && duration - time > COMPLETION_TOLERANCE_MS) return false;
     // The numeric provider ID is opaque. Pin only after complete validation,
     // and never carry the ID to another iframe or episode.
     if (reportedVideoId === null) reportedVideoId = d.video_id;
 
     if (d.event === 'seeked') {
+      if (!pendingSeek && time === timeMs && duration === durationMs) return false;
       callbacks.seek(time, duration, device);
       // Seek reports the action; TimeChanged also updates the playback position,
       // including a paused seek with no subsequent timeupdate.
@@ -83,6 +87,7 @@ export function createPlaybackBridge({
       return true;
     }
     const accepted = publishTime(time, duration);
+    if (!accepted) return false;
     if (d.event === 'play' || d.event === 'pause') {
       const nextPaused = d.event === 'pause';
       if (paused !== nextPaused) {

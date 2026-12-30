@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createPlaybackBridge } from './playback-bridge.mjs';
 
 const origin = 'https://authorized-player.example';
-function fixture({ videoId = 1001, seek, frameWindow = {} } = {}) {
+function fixture({ videoId = 1001, seek, frameWindow = {}, resumeMs } = {}) {
   const calls = [];
   let active = true;
   const callbacks = Object.fromEntries(
@@ -11,7 +11,7 @@ function fixture({ videoId = 1001, seek, frameWindow = {} } = {}) {
       [name, (...args) => calls.push([name, ...args])]));
   const bridge = createPlaybackBridge({
     origin, frameWindow, videoId, device: 'WindowsTest', callbacks,
-    isActive: () => active, seekToSeconds: seek,
+    isActive: () => active, seekToSeconds: seek, resumeMs,
   });
   const evt = (event, currentTime, duration = 75, override = {}) => ({
     origin, source: frameWindow,
@@ -20,6 +20,17 @@ function fixture({ videoId = 1001, seek, frameWindow = {} } = {}) {
   });
   return { bridge, calls, evt, deactivate: () => { active = false; } };
 }
+test('initial zero events and stale pauses cannot overwrite a resume point',()=>{
+  const f=fixture({resumeMs:42000});
+  for (const kind of ['play','timeupdate','pause','seeked']) f.bridge.receive(f.evt(kind,0));
+  assert.deepEqual(f.calls,[]);
+  f.bridge.receive(f.evt('play',42));
+  f.bridge.receive(f.evt('pause',4));
+  f.bridge.receive(f.evt('seeked',7));
+  f.bridge.receive(f.evt('seeked',7));
+  assert.deepEqual(f.calls.map(c=>c.slice(0,2)),[
+    ['timeChanged',42000],['pausedChanged',false],['seek',7000],['timeChanged',7000]]);
+});
 
 test('authorized movie: seconds converted to milliseconds and pause state emitted once', () => {
   const f = fixture();

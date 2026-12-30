@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { identifyLinked, linkedEmbedRoute, activeLinked, linkedFrameUrl, LINK_ADDON_ID, LINK_ORIGIN } from './linked-selection.mjs';
 import { createPlaybackBridge } from '../authorized-embed/playback-bridge.mjs';
 // Strings only; not requested or navigated. No test URLs identify real titles.
-const addonUrl='https://addon.example/manifest.json', metaUrl='https://metadata.example/manifest.json';
+const addonUrl='https://helloview.onrender.com/manifest.json', metaUrl='https://metadata.example/manifest.json';
 const addons=[{transportUrl:addonUrl,manifest:{id:LINK_ADDON_ID}}];
 function f(type='movie', episode=1, id='tt0000000') {
   const videoId=type==='movie'?id:id+':0:'+episode;
@@ -52,6 +52,28 @@ test('TMDB ID link must refer to the selected title',()=>{
   const tmdbId='tmdb:9999999999999999';
   assert.ok(identifyLinked({...params,id:tmdbId,videoId:tmdbId},stream,addons));
   assert.equal(identifyLinked({...params,id:'tmdb:9999999999999998',videoId:'tmdb:9999999999999998'},stream,addons),null);
+});
+test('a different installed manifest cannot use the same ID to claim the embedded route',()=>{
+  const {params,stream}=f();
+  for (const transportUrl of ['https://addon.example/manifest.json', addonUrl+'?override=1']) {
+    assert.equal(identifyLinked({...params,streamTransportUrl:transportUrl},stream,
+      [{transportUrl,manifest:{id:LINK_ADDON_ID}}]),null);
+  }
+  for (const externalUrl of [stream.externalUrl.replace('/movie/', '/tv/../movie/'),
+    stream.externalUrl.replace('https://','https:////'),stream.externalUrl+'#']) {
+    assert.equal(identifyLinked(params,{externalUrl},addons),null);
+  }
+  assert.equal(identifyLinked(params,{url:stream.externalUrl},addons),null);
+});
+test('episode navigation follows released Core metadata and selects streams for the exact episode',async()=>{
+  const { episodeLinks } = await import('./linked-selection.mjs');
+  const {fixture} = f('series',2);
+  const video = n => ({id:'tt0000000:0:'+n,season:0,episode:n,deepLinks:{metaDetailsStreams:'#/detail/series/tt0000000/tt0000000%3A0%3A'+n}});
+  const videos = [video(3),video(2),video(1),{...video(4),upcoming:true}];
+  assert.deepEqual(episodeLinks(fixture,videos),{prev:video(1).deepLinks.metaDetailsStreams,next:video(3).deepLinks.metaDetailsStreams});
+  assert.equal(episodeLinks(fixture,[video(2),{...video(3),deepLinks:video(1).deepLinks}]).next,null);
+  assert.equal(episodeLinks(f('series',3).fixture,videos).next,null);
+  assert.deepEqual(episodeLinks(f().fixture,videos),{prev:null,next:null});
 });
 test('opaque provider video number pinned only inside a verified frame and never shared between episodes',()=>{
   const calls=[], frame={}, secondFrame={};

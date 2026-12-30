@@ -9,13 +9,13 @@ if (process.argv.length !== 3) throw new Error('Usage: node apply.mjs PATH_TO_ST
 const root = resolve(process.argv[2]);
 const playerDir = resolve(root, 'src/routes/Player');
 const playerPath = resolve(playerDir, 'Player.js');
-const original = readFileSync(playerPath);
+const original = readFileSync(playerPath,'utf8').replaceAll('\r\n','\n');
 const sha = createHash('sha256').update(original).digest('hex');
 if (sha !== '8327109724bdb491b15592ade994ccb81e906ac7539acfb0c9a1340c442ec1a9') {
   throw new Error('Unexpected upstream Player.js; use pinned upstream commit, fresh checkout');
 }
 const streamPlayPath = resolve(root, 'src/routes/Details/Streams/useStreamPlay.ts');
-const streamPlayOriginal = readFileSync(streamPlayPath);
+const streamPlayOriginal = readFileSync(streamPlayPath,'utf8').replaceAll('\r\n','\n');
 if (createHash('sha256').update(streamPlayOriginal).digest('hex') !== '01e445323d10693475c48ff53ddba12412b20cebb8c17999a7b9f8bfdf9fdd8d') {
   throw new Error('Unexpected upstream useStreamPlay; use pinned upstream commit, fresh checkout');
 }

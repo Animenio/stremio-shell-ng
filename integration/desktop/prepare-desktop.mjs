@@ -7,7 +7,7 @@ const root = resolve(process.argv[2]);
 const desktop = "globalThis.location.origin === 'http://127.0.0.1:11479' && !!globalThis.chrome?.webview";
 function replace(path, needle, replacement) {
   const file = resolve(root, path);
-  const old = readFileSync(file, 'utf8');
+  const old = readFileSync(file, 'utf8').replaceAll('\r\n','\n');
   if (old.split(needle).length !== 2) throw new Error('Unexpected upstream overlay: ' + path);
   writeFileSync(file, old.replace(needle, replacement));
 }
