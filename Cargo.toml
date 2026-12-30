@@ -3,6 +3,9 @@ name = "stremio-shell-ng"
 version = "5.0.31"
 edition = "2018"
 
+[features]
+helloview = []
+
 [dependencies]
 base64 = "0.22"
 discord-rich-presence = "1"

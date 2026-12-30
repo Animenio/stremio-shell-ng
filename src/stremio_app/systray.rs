@@ -16,14 +16,6 @@ pub struct SystemTray {
     pub tray_show_hide: nwg::MenuItem,
     #[nwg_control(parent: tray_menu, text: "Always on &top")]
     pub tray_topmost: nwg::MenuItem,
-    #[nwg_control(parent: tray_menu, text: "HelloView 4.1 - video demo")]
-    pub tray_helloview_demo: nwg::MenuItem,
-    #[nwg_control(parent: tray_menu, text: "HelloView - install native demo")]
-    pub tray_helloview_native_install: nwg::MenuItem,
-    #[nwg_control(parent: tray_menu, text: "HelloView - native demo movie")]
-    pub tray_helloview_native_movie: nwg::MenuItem,
-    #[nwg_control(parent: tray_menu, text: "HelloView - native demo series")]
-    pub tray_helloview_native_series: nwg::MenuItem,
     #[nwg_control(parent: tray_menu, text: "&Quit")]
     pub tray_exit: nwg::MenuItem,
 }

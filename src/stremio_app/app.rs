@@ -96,7 +96,6 @@ pub struct MainWindow {
     pub webui_ready: Cell<bool>,
     pub webui_retries: Cell<usize>,
     pub webui_generation: Cell<u64>,
-    pub helloview_demo: RefCell<Option<super::helloview_demo::DemoWindow>>,
     #[nwg_resource]
     pub embed: nwg::EmbedResource,
     #[nwg_resource(source_embed: Some(&data.embed), source_embed_str: Some("MAINICON"))]
@@ -127,10 +126,6 @@ pub struct MainWindow {
         (tray_exit, OnMenuItemSelected): [Self::on_exit],
         (tray_show_hide, OnMenuItemSelected): [Self::on_show_hide],
         (tray_topmost, OnMenuItemSelected): [Self::on_toggle_topmost],
-        (tray_helloview_demo, OnMenuItemSelected): [Self::on_show_helloview_demo],
-        (tray_helloview_native_install, OnMenuItemSelected): [Self::on_install_helloview_native_demo],
-        (tray_helloview_native_movie, OnMenuItemSelected): [Self::on_show_helloview_native_movie],
-        (tray_helloview_native_series, OnMenuItemSelected): [Self::on_show_helloview_native_series],
     )]
     pub tray: SystemTray,
     #[nwg_partial(parent: window)]
@@ -211,7 +206,7 @@ impl MainWindow {
     }
     fn on_init(&self) {
         if self.desktop_bundle {
-            self.window.set_text("HelloView Desktop (Stremio fork)");
+            self.window.set_text("HelloView 5.0");
         }
         self.webview.dev_tools.set(self.dev_tools).ok();
         if let Some(hwnd) = self.window.handle.hwnd() {
@@ -398,6 +393,7 @@ impl MainWindow {
         let mut native_app_ready = false;
         let mut core_settings_ready = false;
         let mut document_ready = false;
+        let mut addon_ready = !super::desktop_bundle::check_addon();
 
         thread::spawn(move || loop {
             if let Some(msg) = web_rx
@@ -409,9 +405,13 @@ impl MainWindow {
                 match msg.get_method() {
                     // The handshake. Here we send some useful data to the WEB UI
                     None if msg.is_handshake() => {
-                        native_handshake = local_server_url.as_deref().is_some_and(super::desktop_bundle::local_server);
+                        native_handshake = local_server_url
+                            .as_deref()
+                            .is_some_and(super::desktop_bundle::local_server);
                         if desktop_smoke {
-                            eprintln!("Desktop smoke: IPC handshake, local server = {native_handshake}");
+                            eprintln!(
+                                "Desktop smoke: IPC handshake, local server = {native_handshake}"
+                            );
                         }
                         web_tx_web
                             .send(RPCResponse::get_handshake(
@@ -532,6 +532,19 @@ impl MainWindow {
                         }
                         open_sender_web.send(OpenRequest::Ready).ok();
                     }
+                    Some("helloview-guest-check")
+                        if desktop_smoke && super::desktop_bundle::check_addon() =>
+                    {
+                        let step = msg
+                            .get_params()
+                            .and_then(|p| p.as_u64())
+                            .unwrap_or_default();
+                        eprintln!("Desktop smoke: guest integration step={step}");
+                        addon_ready = step == 10;
+                        if step == 99 {
+                            quit_sender.notice();
+                        }
+                    }
                     Some("helloview-settings-probe") if desktop_smoke => {
                         if let Some(result) = msg.get_params() {
                             let status = result["status"].as_u64().unwrap_or_default();
@@ -545,13 +558,21 @@ impl MainWindow {
                     Some("helloview-desktop-core-state") => {
                         // Only the explicit smoke mode uses this read-only diagnostic.
                         if desktop_smoke {
-                            let state = msg.get_params().and_then(|params| params.get("state"))
-                                .and_then(|value| value.as_str()).unwrap_or("unknown");
-                            let selected = msg.get_params().and_then(|params| params.get("selected"))
+                            let state = msg
+                                .get_params()
+                                .and_then(|params| params.get("state"))
+                                .and_then(|value| value.as_str())
+                                .unwrap_or("unknown");
+                            let selected = msg
+                                .get_params()
+                                .and_then(|params| params.get("selected"))
                                 .and_then(|value| value.as_str());
                             let same_server = match (selected, local_server_url.as_deref()) {
-                                (Some(selected), Some(expected)) => super::desktop_bundle::local_server(selected)
-                                    && selected.trim_end_matches('/') == expected.trim_end_matches('/'),
+                                (Some(selected), Some(expected)) => {
+                                    super::desktop_bundle::local_server(selected)
+                                        && selected.trim_end_matches('/')
+                                            == expected.trim_end_matches('/')
+                                }
                                 _ => false,
                             };
                             // Avoid logging any raw server URL, profile, or IPC key.
@@ -563,26 +584,37 @@ impl MainWindow {
                             };
                             eprintln!("Desktop smoke: Core settings = {state_label}, selected local server matches = {same_server}");
                             if state == "Err" {
-                                let error = msg.get_params().and_then(|params| params.get("error"))
-                                    .and_then(|value| value.as_str()).unwrap_or("unreported");
+                                let error = msg
+                                    .get_params()
+                                    .and_then(|params| params.get("error"))
+                                    .and_then(|value| value.as_str())
+                                    .unwrap_or("unreported");
                                 // Fixed guest-only smoke profile. Log a bounded category,
                                 // not the payload (which may contain request details).
-                                let detail = serde_json::from_str::<serde_json::Value>(error).unwrap_or_default();
+                                let detail = serde_json::from_str::<serde_json::Value>(error)
+                                    .unwrap_or_default();
                                 let code = detail["code"].as_u64().unwrap_or_default();
-                                let category = if detail["message"] == "Failed to fetch: Failed to fetch" {
-                                    "Failed to fetch: Failed to fetch"
-                                } else if error.contains("missing field") {
-                                    "missing field"
-                                } else if error.contains("invalid type") {
-                                    "invalid type"
-                                } else if error.to_lowercase().contains("fetch") || error.to_lowercase().contains("network") {
-                                    "fetch/network"
-                                } else if error.to_lowercase().contains("deserialize") || error.to_lowercase().contains("json") {
-                                    "JSON/deserialization"
-                                } else {
-                                    "other"
-                                };
-                                eprintln!("Desktop smoke: Core error code={code} message={category}");
+                                let category =
+                                    if detail["message"] == "Failed to fetch: Failed to fetch" {
+                                        "Failed to fetch: Failed to fetch"
+                                    } else if error.contains("missing field") {
+                                        "missing field"
+                                    } else if error.contains("invalid type") {
+                                        "invalid type"
+                                    } else if error.to_lowercase().contains("fetch")
+                                        || error.to_lowercase().contains("network")
+                                    {
+                                        "fetch/network"
+                                    } else if error.to_lowercase().contains("deserialize")
+                                        || error.to_lowercase().contains("json")
+                                    {
+                                        "JSON/deserialization"
+                                    } else {
+                                        "other"
+                                    };
+                                eprintln!(
+                                    "Desktop smoke: Core error code={code} message={category}"
+                                );
                             }
                             core_settings_ready = state == "Ready" && same_server;
                         }
@@ -695,12 +727,16 @@ impl MainWindow {
                         .expect("Cannot build response");
                         player_tx.send(resp_json).ok();
                     }
-                    Some(unknown) => {
-                        eprintln!("Unsupported command {}({:?})", unknown, msg.get_params())
-                    }
-                    None => {}
+                    Some(unknown) if !desktop_bundle => eprintln!("Unsupported command {unknown}"),
+                    _ => {}
                 }
-                if desktop_smoke && native_handshake && native_app_ready && core_settings_ready && document_ready {
+                if desktop_smoke
+                    && native_handshake
+                    && native_app_ready
+                    && core_settings_ready
+                    && document_ready
+                    && addon_ready
+                {
                     desktop_smoke_passed.store(true, Ordering::Release);
                     quit_sender.notice();
                 }
@@ -726,8 +762,7 @@ impl MainWindow {
         }
         let endpoint = if self.desktop_bundle {
             super::desktop_bundle::endpoint(self.local_server_url.lock().unwrap().as_deref())
-        } else if self.webui_url.trim_end_matches('/') == WEB_ENDPOINT.trim_end_matches('/')
-        {
+        } else if self.webui_url.trim_end_matches('/') == WEB_ENDPOINT.trim_end_matches('/') {
             server_url
                 .map(web_endpoint_with_streaming_server)
                 .unwrap_or_else(|| self.webui_url.clone())
@@ -1076,47 +1111,6 @@ impl MainWindow {
             }
         }
     }
-    fn open_helloview_native(&self, action: super::helloview_native_demo::NativeDemoAction) {
-        // Reuse the official WebUI's queue; no direct network call or account bridge.
-        let sent = self
-            .open_media_sender
-            .borrow()
-            .as_ref()
-            .is_some_and(|sender| {
-                let request = OpenRequest::Input(action.link().to_owned());
-                sender.send(request).is_ok()
-            });
-        if sent {
-            self.on_show();
-        } else {
-            nwg::simple_message("HelloView 4.1", "The Stremio interface is not ready.");
-        }
-    }
-    fn on_install_helloview_native_demo(&self) {
-        self.open_helloview_native(super::helloview_native_demo::NativeDemoAction::Install);
-    }
-    fn on_show_helloview_native_movie(&self) {
-        self.open_helloview_native(super::helloview_native_demo::NativeDemoAction::Movie);
-    }
-    fn on_show_helloview_native_series(&self) {
-        self.open_helloview_native(super::helloview_native_demo::NativeDemoAction::Series);
-    }
-    fn on_show_helloview_demo(&self) {
-        let Ok(mut demo) = self.helloview_demo.try_borrow_mut() else {
-            return;
-        };
-        if let Some(window) = demo.as_ref() {
-            window.show();
-            return;
-        }
-        match super::helloview_demo::DemoWindow::new(false) {
-            Ok(window) => *demo = Some(window),
-            Err(error) => {
-                drop(demo);
-                nwg::simple_message("HelloView 4.1", &error.to_string());
-            }
-        }
-    }
     fn on_show(&self) {
         self.window.set_visible(true);
         if let (Some(hwnd), Ok(mut saved_style)) = (
@@ -1158,6 +1152,36 @@ impl MainWindow {
     }
     fn on_exit(&self) {
         self.save_window_settings();
+        if self.desktop_bundle && !self.desktop_smoke && self.webui_ready.get() {
+            if let Some(webview) = self
+                .webview
+                .controller
+                .get()
+                .and_then(|c| c.get_webview().ok())
+            {
+                let quit = self.quit_notice.sender();
+                if webview
+                    .execute_script(
+                        "window.dispatchEvent(new Event('helloview-exit',{cancelable:true}))",
+                        move |result| {
+                            if result != "false" {
+                                quit.notice();
+                            }
+                            Ok(())
+                        },
+                    )
+                    .is_ok()
+                {
+                    // Bound shutdown if the document or Core worker has crashed.
+                    let fallback = self.quit_notice.sender();
+                    thread::spawn(move || {
+                        thread::sleep(time::Duration::from_secs(2));
+                        fallback.notice();
+                    });
+                    return;
+                }
+            }
+        }
         nwg::stop_thread_dispatch();
     }
 }

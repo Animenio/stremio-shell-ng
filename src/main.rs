@@ -21,7 +21,10 @@ use crate::stremio_app::{
 #[clap(version)]
 struct Opt {
     command: Option<String>,
-    #[clap(long, help = "Start the native shell with the bundled HelloView frontend")]
+    #[clap(
+        long,
+        help = "Start the native shell with the bundled HelloView frontend"
+    )]
     helloview_desktop: bool,
     #[clap(long, hide = true, requires = "helloview_desktop")]
     helloview_desktop_smoke: bool,
@@ -72,20 +75,39 @@ fn main() {
     nwg::enable_visual_styles();
 
     let opt = Opt::parse();
-    let desktop = opt.helloview_desktop;
+    let desktop = cfg!(feature = "helloview") || opt.helloview_desktop;
     let desktop_smoke = opt.helloview_desktop_smoke;
-    if desktop && (opt.development || opt.staging || opt.webui_url != WEB_ENDPOINT
-        || opt.helloview_demo || opt.helloview_adapter_smoke || opt.helloview_account_demo.is_some()
-        || opt.autoupdater_endpoint.is_some() || opt.force_update || opt.release_candidate
-        || (desktop_smoke && (opt.command.is_some() || opt.start_hidden))) {
+    if desktop
+        && (opt.development
+            || opt.staging
+            || opt.webui_url != WEB_ENDPOINT
+            || opt.helloview_demo
+            || opt.helloview_adapter_smoke
+            || opt.helloview_account_demo.is_some()
+            || opt.autoupdater_endpoint.is_some()
+            || opt.force_update
+            || opt.release_candidate
+            || (desktop_smoke && (opt.command.is_some() || opt.start_hidden)))
+    {
         eprintln!("HelloView Desktop cannot be combined with demo, custom web UI, updater or smoke-incompatible options.");
         exit(1);
     }
     let desktop_webview = if desktop {
+        if webview2::get_available_browser_version_string(None).is_err() {
+            nwg::error_message("HelloView", "Installa Microsoft Edge WebView2 Evergreen Runtime da https://developer.microsoft.com/microsoft-edge/webview2/ e riapri HelloView.");
+            exit(1);
+        }
         match stremio_app::desktop_bundle::paths(desktop_smoke) {
-            Ok((_bundle, profile)) => Some(stremio_app::stremio_wevbiew::WebView::for_desktop(profile, desktop_smoke)),
+            Ok((_bundle, profile)) => Some(stremio_app::stremio_wevbiew::WebView::for_desktop(
+                profile,
+                desktop_smoke,
+            )),
             Err(error) => {
-                eprintln!("{error}");
+                if desktop_smoke {
+                    eprintln!("{error}");
+                } else {
+                    nwg::error_message("HelloView", &error);
+                }
                 exit(1);
             }
         }
@@ -150,10 +172,17 @@ fn main() {
         .unwrap_or_default();
 
     // Single application IPC
-    let mut commands_path = if desktop { stremio_app::desktop_bundle::IPC_PATH } else { IPC_PATH }.to_string();
+    let mut commands_path = if desktop {
+        stremio_app::desktop_bundle::IPC_PATH
+    } else {
+        IPC_PATH
+    }
+    .to_string();
     // Append the username so it works per User
     commands_path.push_str(&username());
-    if desktop_smoke { commands_path.push_str(&uuid::Uuid::new_v4().to_string()); }
+    if desktop_smoke {
+        commands_path.push_str(&uuid::Uuid::new_v4().to_string());
+    }
     let socket_path = Path::new(&commands_path);
     let commands_server = match acquire_single_instance(
         socket_path,
@@ -191,7 +220,11 @@ fn main() {
         desktop_bundle: desktop,
         desktop_smoke,
         webview: desktop_webview.unwrap_or_default(),
-        server: if desktop { stremio_app::stremio_server::StremioServer::for_desktop() } else { Default::default() },
+        server: if desktop {
+            stremio_app::stremio_server::StremioServer::for_desktop()
+        } else {
+            Default::default()
+        },
         no_splash: opt.no_splash,
         dev_tools: opt.development || opt.dev_tools,
         start_hidden: opt.start_hidden,

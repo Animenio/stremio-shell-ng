@@ -103,6 +103,9 @@ impl WindowSettings {
 }
 
 fn settings_path() -> PathBuf {
+    if let Some(dir) = super::desktop_bundle::data_dir() {
+        return dir.join(WINDOW_SETTINGS_FILE);
+    }
     env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(env::temp_dir)

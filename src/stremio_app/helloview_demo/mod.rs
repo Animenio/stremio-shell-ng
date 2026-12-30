@@ -16,7 +16,7 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
-use webview2::{Controller, EnvironmentBuilder, MoveFocusReason, PermissionState};
+use webview2::{Controller, EnvironmentBuilder, PermissionState};
 use winapi::{shared::windef::HWND, um::winuser::GetClientRect};
 
 const TITLE: &str = "HelloView 4.1.1 - WebView2 adapter";
@@ -293,7 +293,9 @@ fn configure(
         } else if !event.get_is_success()? {
             let status = event.get_web_error_status()?;
             if status != webview2::WebErrorStatus::OperationCanceled {
-                state.fail(&format!("Caricamento non riuscito: {status:?}. Premi Riprova."));
+                state.fail(&format!(
+                    "Caricamento non riuscito: {status:?}. Premi Riprova."
+                ));
             }
         }
         Ok(())
@@ -321,7 +323,9 @@ fn configure(
     webview.add_script_to_execute_on_document_created(&seed_script(saved), move |_| {
         state.status("Apertura della console HTTPS in WebView2…");
         if let Err(error) = nav.navigate(CONSOLE_URL) {
-            state.fail(&format!("Avvio navigazione non riuscito: {error}. Premi Riprova."));
+            state.fail(&format!(
+                "Avvio navigazione non riuscito: {error}. Premi Riprova."
+            ));
         }
         Ok(())
     })?;
@@ -329,7 +333,7 @@ fn configure(
 }
 
 pub struct DemoWindow {
-    window: Rc<nwg::Window>,
+    _window: Rc<nwg::Window>,
     controller: Rc<OnceCell<Controller>>,
     handler: nwg::EventHandler,
     _timer: nwg::AnimationTimer,
@@ -405,8 +409,11 @@ impl DemoWindow {
             .map_err(|error| anyhow!("Cannot create retry control: {error:?}"))?;
         retry.set_visible(false);
         let log_path = data_dir.join("adapter-startup.log");
-        std::fs::write(&log_path, b"HelloView 4.1.1 startup diagnostic (synthetic demo only)\n")
-            .context("Cannot create startup log")?;
+        std::fs::write(
+            &log_path,
+            b"HelloView 4.1.1 startup diagnostic (synthetic demo only)\n",
+        )
+        .context("Cannot create startup log")?;
         let startup = Rc::new(Startup {
             log_path,
             label,
@@ -460,13 +467,16 @@ impl DemoWindow {
                             )
                         });
                         if let Err(error) = setup {
-                            callback_state.fail(&format!("Configurazione WebView2 non riuscita: {error}."));
+                            callback_state
+                                .fail(&format!("Configurazione WebView2 non riuscita: {error}."));
                         }
                         Ok(())
                     })
                 });
                 if let Err(error) = setup {
-                    state.fail(&format!("Avvio WebView2 non riuscito: {error}. Chiudi e riapri."));
+                    state.fail(&format!(
+                        "Avvio WebView2 non riuscito: {error}. Chiudi e riapri."
+                    ));
                 }
                 Ok(())
             })
@@ -503,17 +513,28 @@ impl DemoWindow {
                                         event_startup.retry.set_visible(false);
                                         event_startup.log("WebView2 visible");
                                     }
-                                    Err(error) => event_startup.fail(&format!("Impossibile mostrare WebView2: {error}")),
+                                    Err(error) => event_startup
+                                        .fail(&format!("Impossibile mostrare WebView2: {error}")),
                                 }
                             }
-                            if event_startup.verified.get() && !event_startup.smoke && last_sync.get().elapsed() >= Duration::from_secs(3) {
+                            if event_startup.verified.get()
+                                && !event_startup.smoke
+                                && last_sync.get().elapsed() >= Duration::from_secs(3)
+                            {
                                 last_sync.set(Instant::now());
                                 sync.request(controller, false, false);
                             }
                         }
                     }
-                    let timeout = if event_startup.smoke { SMOKE_TIMEOUT } else { STARTUP_TIMEOUT };
-                    if (!event_startup.verified.get() || event_startup.smoke) && !event_startup.failed.get() && event_startup.started.get().elapsed() >= timeout {
+                    let timeout = if event_startup.smoke {
+                        SMOKE_TIMEOUT
+                    } else {
+                        STARTUP_TIMEOUT
+                    };
+                    if (!event_startup.verified.get() || event_startup.smoke)
+                        && !event_startup.failed.get()
+                        && event_startup.started.get().elapsed() >= timeout
+                    {
                         event_startup.fail("Tempo di avvio scaduto. Premi Riprova oppure chiudi e riapri; consulta adapter-startup.log.");
                     }
                 }
@@ -563,30 +584,12 @@ impl DemoWindow {
         });
 
         Ok(Self {
-            window,
+            _window: window,
             controller,
             handler,
             _timer: timer,
             startup,
         })
-    }
-
-    pub fn show(&self) {
-        self.window.set_visible(true);
-        self.window.restore();
-        if let Some(hwnd) = self.window.handle.hwnd() {
-            WindowStyle::default().set_active(hwnd);
-        }
-        if let Some(controller) = self.controller.get() {
-            controller.move_focus(MoveFocusReason::Programmatic).ok();
-            if let Ok(webview) = controller.get_webview() {
-                if webview.get_source().is_ok_and(|uri| uri == CONSOLE_URL) {
-                    webview
-                        .execute_script("window.helloViewResume?.()", |_| Ok(()))
-                        .ok();
-                }
-            }
-        }
     }
 }
 

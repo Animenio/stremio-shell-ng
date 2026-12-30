@@ -15,7 +15,10 @@ pub struct StremioServer {
 
 impl StremioServer {
     pub fn for_desktop() -> Self {
-        Self { desktop_bundle: true, ..Self::default() }
+        Self {
+            desktop_bundle: true,
+            ..Self::default()
+        }
     }
 
     pub fn development(&self) -> bool {
@@ -41,7 +44,16 @@ fn server_command(desktop_bundle: bool) -> Result<Command, String> {
     path.pop();
     let mut command = Command::new(path.join("stremio-runtime.exe"));
     if desktop_bundle {
-        command.arg("-r")
+        let base =
+            crate::stremio_app::desktop_bundle::data_dir().ok_or("Missing desktop data path")?;
+        command
+            .current_dir(&path)
+            .env("SETTINGS_PATH", base.join("ServerSettings"))
+            .env("APP_PATH", base.join("Server"))
+            .env("LOCALAPPDATA", &base)
+            .env_remove("NO_CORS")
+            .env_remove("NODE_OPTIONS")
+            .arg("-r")
             .arg(path.join("helloview-local-ui.cjs"))
             .env("HELLOVIEW_LOCAL_UI_PRELOAD", "1");
     }
@@ -63,7 +75,9 @@ impl PartialUi for StremioServer {
 
         if env::var(STREMIO_SERVER_DEV_MODE).as_deref() != Ok("true") {
             let sender = data.notice.sender();
-            let notify = move || { sender.notice(); };
+            let notify = move || {
+                sender.notice();
+            };
             data.process = Some(if data.desktop_bundle {
                 ServerProcess::new_with_local_ui(|| server_command(true), STARTUP_TIMEOUT, notify)
             } else {

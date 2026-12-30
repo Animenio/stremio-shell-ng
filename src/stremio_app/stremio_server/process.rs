@@ -387,10 +387,15 @@ mod tests {
                 setInterval(() => {}, 1000);"#,
         ] {
             let process = ServerProcess::new_with_local_ui(
-                move || Ok(script_command(script)), TEST_TIMEOUT, || {}
+                move || Ok(script_command(script)),
+                TEST_TIMEOUT,
+                || {},
             );
             process.start();
-            assert!(matches!(process.events.recv_timeout(Duration::from_millis(300)), Err(RecvTimeoutError::Timeout)));
+            assert!(matches!(
+                process.events.recv_timeout(Duration::from_millis(300)),
+                Err(RecvTimeoutError::Timeout)
+            ));
             assert_eq!(ready(&process), "http://127.0.0.1:11470/");
         }
     }
@@ -398,7 +403,9 @@ mod tests {
     #[test]
     fn desktop_does_not_authorize_streaming_server_without_local_ui() {
         let process = ServerProcess::new_with_local_ui(
-            || Ok(script_command(HTTP_SERVER)), Duration::from_secs(2), || {}
+            || Ok(script_command(HTTP_SERVER)),
+            Duration::from_secs(2),
+            || {},
         );
         process.start();
         assert!(failed(&process).contains("did not start within 2 seconds"));

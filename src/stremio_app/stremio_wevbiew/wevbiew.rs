@@ -245,7 +245,7 @@ impl PartialUi for WebView {
                         webview.add_web_message_received(move |_w, msg| {
                             let source = msg.get_source()?;
                             if !same_origin(&trusted_origin(&message_endpoint), &source) {
-                                eprintln!("Ignored web message from {source}");
+                                eprintln!("Ignored web message from an untrusted origin");
                                 return Ok(());
                             }
                             let msg = msg.try_get_web_message_as_string()?;
@@ -273,6 +273,10 @@ impl PartialUi for WebView {
                             }
                             if desktop_smoke {
                                 wv.execute_script(include_str!("settings-probe.js"), |_| Ok(()))?;
+                                #[cfg(debug_assertions)]
+                                if crate::stremio_app::desktop_bundle::check_addon() {
+                                    wv.execute_script(include_str!("../../../integration/desktop/guest-check.js"), |_| Ok(()))?;
+                                }
                             }
                             wv.execute_script(format!(
                                     "window.stremio_server_ipc_key='{}'",
