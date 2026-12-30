@@ -1,7 +1,7 @@
-name: HelloView 4.3 - native Stremio Desktop
+name: HelloView 5.0 - native Stremio Desktop
 on:
   push:
-    branches: [helloview-v4.3-desktop]
+    branches: [helloview-v5.0-desktop]
   workflow_dispatch:
 concurrency:
   group: helloview-desktop-${{ github.ref }}
@@ -38,6 +38,7 @@ jobs:
         run: |
           npm install -g pnpm@11.8.0
           pnpm install --frozen-lockfile
+          node --test ../helloview/integration/desktop/stream-hook.test.ts
           pnpm run build --env SERVICE_WORKER_DISABLED=true
       - name: Stage upstream license and source reference
         run: |
@@ -69,54 +70,14 @@ jobs:
           path: package/web
       - name: Native shell Rust tests and build
         run: |
-          cargo test --locked --target x86_64-pc-windows-msvc
+          cargo test --locked --features helloview --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo build --locked --target x86_64-pc-windows-msvc
-      - name: Stage the actual Stremio Desktop shell and runtime
-        run: |
-          Copy-Item target/x86_64-pc-windows-msvc/debug/stremio-shell-ng.exe package/
-          Copy-Item libmpv-2.dll, server.js, LICENSE.md package/
-          Copy-Item bin/* package/ -Recurse
-          Copy-Item integration/desktop/local-ui.cjs package/helloview-local-ui.cjs
-          Copy-Item docs/HELLOVIEW-4.3-DESKTOP.md package/LEGGIMI.md
-          Set-Content -Path package/Avvia-HelloView-Desktop.cmd -Value '@echo off', 'cd /d "%~dp0"', '"%~dp0stremio-shell-ng.exe" --helloview-desktop', 'if errorlevel 1 pause' -Encoding ascii
-      - name: Real Desktop startup - native server, WebView2, shell IPC and Core streaming-server ready
-        run: |
-          $p = Start-Process -FilePath (Join-Path $PWD 'package/stremio-shell-ng.exe') -ArgumentList '--helloview-desktop --helloview-desktop-smoke --no-splash' -WorkingDirectory (Join-Path $PWD 'package') -PassThru -RedirectStandardOutput desktop-stdout.log -RedirectStandardError desktop-stderr.log
-          # Independent read-only diagnostic: only schema keys, never values.
-          for ($i = 0; $i -lt 10 -and -not $p.HasExited; $i++) {
-            try {
-              $settings = Invoke-RestMethod -Uri 'http://127.0.0.1:11470/settings' -TimeoutSec 2
-              Write-Output ("Local /settings response keys: " + ($settings.PSObject.Properties.Name -join ', '))
-              Write-Output ("Settings values keys: " + ($settings.values.PSObject.Properties.Name -join ', '))
-              $ui = Invoke-WebRequest -Uri 'http://127.0.0.1:11479/index.html' -TimeoutSec 2
-              Write-Output ("Bundled UI status: " + $ui.StatusCode + "; type: " + $ui.Headers['Content-Type'])
-              break
-            } catch {
-              Start-Sleep -Seconds 1
-            }
-          }
-          if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Get-Content desktop-stdout.log,desktop-stderr.log; throw 'Desktop startup timed out' }
-          Get-Content desktop-stdout.log,desktop-stderr.log
-          if ($p.ExitCode -ne 0 -or -not (Select-String -Path desktop-stderr.log -Pattern 'HELLOVIEW_DESKTOP_SMOKE_PASS' -Quiet)) { throw 'Real native Desktop startup check failed' }
-      - name: Record corresponding source and hashes
-        run: |
-          $source = "https://github.com/${{ github.repository }}/tree/${{ github.sha }}"
-          Set-Content package/SHELL-SOURCE.txt $source -Encoding ascii
-          Get-ChildItem package -Recurse -File | Sort-Object FullName | ForEach-Object {
-            $relative = $_.FullName.Substring((Join-Path $PWD 'package').Length + 1)
-            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $relative"
-          } | Set-Content package/SHA256SUMS.txt -Encoding utf8
+          cargo build --locked --features helloview --release --target x86_64-pc-windows-msvc
+      - name: Verify CORS, portable startup, Core readiness, restart and installer
+        run: ./integration/desktop/package.ps1 -Revision '${{ github.sha }}'
       - uses: actions/upload-artifact@v4
         with:
-          name: HelloView-4.3-Desktop-Windows-x64
-          path: package/
-          include-hidden-files: true
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: helloView-desktop-startup-logs
-          path: desktop-*.log
-          if-no-files-found: ignore
-          retention-days: 7
+          name: HelloView-5.0-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
