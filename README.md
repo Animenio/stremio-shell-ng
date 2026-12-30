@@ -1,3 +1,18 @@
+## HelloView 5.0 per Windows x64
+
+Consulta la [guida italiana](docs/HELLOVIEW-5.0.md) per installazione, sorgenti,
+minutaggio, limiti dell'anteprima e verifica della sincronizzazione.
+
+Il [workflow Windows](.github/workflows/helloview-desktop.yml) compila la shell
+con la feature `helloview` e verifica il Core dopo l'estrazione e l'installazione.
+Per il test opzionale con l'addon reale usa una build **debug** con la stessa
+feature nella cartella del pacchetto completo, imposta `HELLOVIEW_GUEST_CHECK=1`
+e avviala con `--helloview-desktop --helloview-desktop-smoke --no-splash`.
+Il [test ospite](integration/desktop/guest-check.js) usa un profilo temporaneo,
+apre film ed episodio dall'addon e simula gli eventi del provider per controllare
+il salvataggio nel Core e il parametro di ripresa. Non verifica la decodifica
+audio/video o la sincronizzazione cloud.
+
 ## Stremio shell: new gen
 
 A Windows-only shell using WebView2 and MPV

@@ -42,8 +42,35 @@
                 frame.sandbox.contains('allow-popups')) throw new Error('frame');
             report(++step);
             await wait(() => document.activeElement === frame);
+            // Test-only provider events. Core, React, addon and storage are real.
+            const time=type==='movie'?2262:1107;
+            const fire=(event,currentTime)=>window.dispatchEvent(new MessageEvent('message',{
+                origin:'https://vixsrc.to',source:frame.contentWindow,
+                data:{type:'PLAYER_EVENT',data:{video_id:1234,event,currentTime,duration:5400}}
+            }));
+            fire('play',1);
+            fire('seeked',time-1);
+            fire('timeupdate',time);
+            fire('pause',time);
+            await wait(async()=>{
+                const item=(await core.getState('player')).libraryItem;
+                return item?.state?.timeOffset===time*1000 && item?.state?.video_id===video;
+            });
+            report(20+step);
             history.back();
             await wait(() => !frame.isConnected);
+            await wait(async()=>{
+                const item=(await core.getState('meta_details')).libraryItem;
+                return item?.state?.timeOffset===time*1000 && item?.state?.video_id===video;
+            });
+            report(30+step);
+            const again=await wait(() => Array.from(document.querySelectorAll('a[href]')).find(a=>a.hash===stream.deepLinks.player));
+            again.click();
+            const resumed=await wait(()=>document.querySelector('iframe[title="Player incorporato HelloView"]'));
+            if (Number(new URL(resumed.src).searchParams.get('startAt')) !== time) throw new Error('resume mismatch');
+            report(40+step);
+            history.back();
+            await wait(()=>!resumed.isConnected);
             report(++step);
         }
     } catch { report(99); }
