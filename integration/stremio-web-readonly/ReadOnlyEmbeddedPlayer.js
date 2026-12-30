@@ -9,7 +9,7 @@ const { useGoBack } = require('stremio-router');
 const { useCoreSuspender, useProfile, usePlatform } = require('stremio/common');
 const { useCore } = require('stremio/core');
 const { useRouteActive } = require('stremio/common/useRouteFocused');
-const usePlayer = require('./usePlayer');
+const usePlayer = require('./useLinkedPlayer');
 const { identifyDemo, activeDemo, demoFrameUrl, ORIGIN } = require('./helloview-readonly/demo-selection.mjs');
 const { identifyLinked, activeLinked, linkedFrameUrl, episodeLinks } = require('./helloview-readonly/linked-selection.mjs');
 const { bindAuthorizedPlayer } = require('./helloview-readonly/host-session.mjs');
@@ -108,9 +108,9 @@ function ReadOnlyEmbeddedPlayer({ params, fixture, addons }) {
     const [fullscreen, setFullscreen] = React.useState(false);
     const [retry, setRetry] = React.useState(0);
     const routeActive = useRouteActive();
-    const [player, , , timeChanged, seek, pausedChanged, ended] = usePlayer(params);
-    const callbacks = React.useMemo(() => ({ timeChanged, seek, pausedChanged, ended }), [timeChanged, seek, pausedChanged, ended]);
-    const activeKey = fixture.kind === 'linked' ? activeLinked(player, fixture, routeActive, addons) : activeDemo(player, fixture, routeActive);
+    const [player, , , timeChanged, seek, pausedChanged, ended, , , guard] = usePlayer(params);
+    const callbacks = React.useMemo(() => guard({ timeChanged, seek, pausedChanged, ended }), [guard, timeChanged, seek, pausedChanged, ended]);
+    const activeKey = fixture.kind === 'linked' ? activeLinked(player, fixture, routeActive, addons, true) : activeDemo(player, fixture, routeActive);
     const {prev,next} = episodeLinks(fixture,player.metaItem?.content?.videos);
     const toggleFull = React.useCallback(() => {
         const change = document.fullscreenElement ? document.exitFullscreen() : root.current.requestFullscreen();

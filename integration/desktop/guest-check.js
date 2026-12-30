@@ -24,7 +24,7 @@
         await wait(async () => (await profile()).addons.some(a => a.transportUrl === transportUrl));
         report(2);
         let step = 2;
-        for (const [type,id,video] of [['movie','tt0133093','tt0133093'],['series','tt0903747','tt0903747:1:1']]) {
+        for (const [type,id,video] of [['movie','tt0133093','tt0133093'],['series','tt0903747','tt0903747:2:3']]) {
             location.hash = '#/detail/'+type+'/'+id+'/'+encodeURIComponent(video);
             const stream = await wait(async () => {
                 const model = await core.getState('meta_details');
@@ -48,7 +48,7 @@
                 origin:'https://vixsrc.to',source:frame.contentWindow,
                 data:{type:'PLAYER_EVENT',data:{video_id:1234,event,currentTime,duration:5400}}
             }));
-            fire('play',1);
+            fire('play',0);
             fire('seeked',time-1);
             fire('timeupdate',time);
             fire('pause',time);
@@ -69,6 +69,36 @@
             const resumed=await wait(()=>document.querySelector('iframe[title="Player incorporato HelloView"]'));
             if (Number(new URL(resumed.src).searchParams.get('startAt')) !== time) throw new Error('resume mismatch');
             report(40+step);
+            if(type==='series'){
+                const header=resumed.parentElement;
+                if(!Array.from(header.querySelectorAll('button')).some(b=>b.textContent==='Precedente'))throw new Error('prev');
+                const next=Array.from(header.querySelectorAll('button')).find(b=>b.textContent==='Successivo');
+                if(!next)throw new Error('next');
+                report(50);
+                next.click();
+                await wait(()=>!resumed.isConnected);
+                const nextId=id+':2:4';
+                const more=await wait(async()=>{
+                    const m=await core.getState('meta_details');
+                    if(m.selected?.streamPath?.id!==nextId)return;
+                    const g=m.streams.find(g=>g.addon.transportUrl===transportUrl);
+                    return g?.content?.type==='Ready' && g.content.content[0];
+                });
+                report(51);
+                const link=await wait(()=>Array.from(document.querySelectorAll('a[href]')).find(a=>a.hash===more.deepLinks.player && a.target!=='_blank'));
+                link.click();
+                const episode=await wait(()=>document.querySelector('iframe[title="Player incorporato HelloView"]'));
+                if(episode.src!==more.externalUrl || new URL(episode.src).searchParams.has('startAt'))throw new Error('wrong resume');
+                report(52);
+                const prev=await wait(()=>Array.from(episode.parentElement.querySelectorAll('button')).find(b=>b.textContent==='Precedente'));
+                prev.click();
+                await wait(()=>!episode.isConnected);
+                await wait(async()=>{
+                    const m=await core.getState('meta_details');
+                    return m?.selected?.streamPath?.id===video && m?.libraryItem?.state?.timeOffset===1107000 && m?.libraryItem?.state?.video_id===video;
+                });
+                report(53);
+            }
             history.back();
             await wait(()=>!resumed.isConnected);
             report(++step);

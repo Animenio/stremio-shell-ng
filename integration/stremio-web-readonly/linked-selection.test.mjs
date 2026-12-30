@@ -75,6 +75,30 @@ test('episode navigation follows released Core metadata and selects streams for 
   assert.equal(episodeLinks(f('series',3).fixture,videos).next,null);
   assert.deepEqual(episodeLinks(f().fixture,videos),{prev:null,next:null});
 });
+test('opening another episode defers the destructive stream request until positive playback',async()=>{
+  const { stageEpisode } = await import('./linked-selection.mjs');
+  const {fixture,player}=f('series',2);
+  const events=[];
+  const args={...player.selected,subtitlesPath:{resource:'subtitles',type:'series',id:fixture.videoId}};
+  const load={action:'Load',args:{model:'Player',args}};
+  const [preview,guard]=stageEpisode(load,{dispatch:(...values)=>events.push(values)});
+  assert.equal(preview.args.args.streamRequest,null);
+  assert.equal(load.args.args.streamRequest.path.id,fixture.videoId);
+  const staged={...player,selected:preview.args.args};
+  assert.equal(activeLinked(staged,fixture,true,addons),null);
+  assert.equal(activeLinked(staged,fixture,true,addons,true),fixture.key);
+  assert.equal(activeLinked({...staged,selected:{...staged.selected,subtitlesPath:null}},fixture,true,addons,true),null);
+  const wrapped=guard(Object.fromEntries(['timeChanged','seek','pausedChanged','ended'].map(k=>[k,(...values)=>events.push([k,...values])])));
+  wrapped.timeChanged(0,10000,'device');
+  wrapped.pausedChanged(false);
+  assert.deepEqual(events,[]);
+  wrapped.timeChanged(2000,10000,'device');
+  wrapped.seek(0,10000,'device');
+  wrapped.pausedChanged(true);
+  assert.deepEqual(events,[[load,'player'],['pausedChanged',false],['timeChanged',2000,10000,'device'],['seek',0,10000,'device'],['pausedChanged',true]]);
+  const movie={action:'Load',args:{model:'Player',args:f().player.selected}};
+  assert.equal(stageEpisode(movie,{})[0],movie);
+});
 test('opaque provider video number pinned only inside a verified frame and never shared between episodes',()=>{
   const calls=[], frame={}, secondFrame={};
   let active=true;

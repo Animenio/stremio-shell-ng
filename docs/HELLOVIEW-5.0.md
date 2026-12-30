@@ -64,6 +64,10 @@ Non modifica l'endpoint, il parse JSON o le impostazioni del Core.
 
 Il bridge inoltra millisecondi a TimeChanged e Seek. PausedChanged, Ended e
 Unload lasciano a Stremio il salvataggio, lo stato visto e la sincronizzazione.
+Per le serie il Core può azzerare il tempo precedente già alla selezione di
+un nuovo episodio. HelloView carica prima la pagina e i metadati. Invia la
+richiesta dell'episodio al modello Player al primo tempo positivo convalidato.
+Il player nativo conserva il comportamento originale.
 Il Core 0.72.0 aggiorna la libreria durante la visione con una cadenza
 di 180 secondi, oltre alle azioni di pausa e uscita. Il completamento dipende
 dal Core. I file SHELL-SOURCE.txt e web/UPSTREAM-SOURCE.txt identificano

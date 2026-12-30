@@ -85,11 +85,47 @@ function requestMatches(req, base, resource, type, id) {
   return req?.base === base && req?.path?.resource === resource &&
     req.path.type === type && req.path.id === id;
 }
-export function activeLinked(player, fixture, routeActive, addons) {
+// Core 0.72 resets the previous episode's offset on Load with a new
+// streamRequest, even when playback never begins. Load the real URL and
+// metadata first. Queue the original action on the same WASM worker before
+// the first positive player position. No synthetic TimeChanged or restore.
+export function stageEpisode(load, transport) {
+  const args = load?.args?.args;
+  if (load?.action !== 'Load' || args?.streamRequest?.path?.type !== 'series') {
+    return [load, callbacks => callbacks];
+  }
+  const initial = {...load, args:{...load.args, args:{...args, streamRequest:null}}};
+  let started = false, initialPause = null;
+  function guard(callbacks) {
+    const position = fn => (time, ...rest) => {
+      if (!started) {
+        if (!Number.isFinite(time) || time <= 0) return;
+        transport.dispatch(load, 'player');
+        started = true;
+        if (initialPause !== null) callbacks.pausedChanged(initialPause);
+      }
+      fn(time, ...rest);
+    };
+    return {
+      timeChanged: position(callbacks.timeChanged),
+      seek: position(callbacks.seek),
+      pausedChanged: paused => {
+        if (started) callbacks.pausedChanged(paused);
+        else initialPause = paused;
+      },
+      ended: () => { if (started) callbacks.ended(); },
+    };
+  }
+  return [initial, guard];
+}
+export function activeLinked(player, fixture, routeActive, addons, allowStaged = false) {
   if (!routeActive || !fixture || fixture.kind !== 'linked' || !installedAddon(addons,fixture.streamTransportUrl)) return null;
   const selected = player?.selected;
+  const staged = allowStaged && fixture.type === 'series' && selected?.streamRequest === null &&
+    selected.subtitlesPath?.resource === 'subtitles' && selected.subtitlesPath.type === fixture.type &&
+    selected.subtitlesPath.id === fixture.videoId;
   if (!selected || !pureExternal(selected.stream) || selected.stream.externalUrl !== fixture.externalUrl ||
-      !requestMatches(selected.streamRequest,fixture.streamTransportUrl,'stream',fixture.type,fixture.videoId) ||
+      (!staged && !requestMatches(selected.streamRequest,fixture.streamTransportUrl,'stream',fixture.type,fixture.videoId)) ||
       !requestMatches(selected.metaRequest,fixture.metaTransportUrl,'meta',fixture.type,fixture.id) ||
       player.stream?.type !== 'Ready' || player.metaItem?.type !== 'Ready' ||
       player.metaItem.content?.id !== fixture.id || player.libraryItem?._id !== fixture.id) return null;

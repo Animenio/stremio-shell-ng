@@ -41,8 +41,22 @@ const source = original.toString('utf8');
 if (source.split(oldExport).length !== 2) throw new Error('Cannot patch Player route');
 const directory = resolve(playerDir, 'helloview-readonly');
 const component = resolve(playerDir, 'ReadOnlyEmbeddedPlayer.js');
+// Derive the embedded hook from the pinned original. Native usePlayer.js
+// and its callers do not receive the staged episode behavior.
+const embeddedHook = resolve(playerDir, 'useLinkedPlayer.js');
+const hook = readFileSync(resolve(playerDir,'usePlayer.js'),'utf8').replaceAll('\r\n','\n');
+const state = "const player = useModelState({ model: 'player', action, map });";
+const tail = 'nextVideo, syncSubtitles];';
+if (existsSync(embeddedHook) || hook.split(state).length !== 2 || hook.split(tail).length !== 2) {
+  throw new Error('Unexpected upstream player hook');
+}
 if (existsSync(component) || existsSync(directory)) throw new Error('Refusing to overwrite an existing overlay');
 mkdirSync(directory);
+writeFileSync(embeddedHook, hook.replace(state,
+  `const { stageEpisode } = require('./helloview-readonly/linked-selection.mjs');
+    const [initial, guard] = React.useMemo(() => stageEpisode(action, core.transport), [action]);
+    const player = useModelState({ model: 'player', action: initial, map });`)
+  .replace(tail, 'nextVideo, syncSubtitles, guard];'));
 copyFileSync(resolve(here, 'ReadOnlyEmbeddedPlayer.js'), component);
 copyFileSync(resolve(here, 'demo-selection.mjs'), resolve(directory,'demo-selection.mjs'));
 copyFileSync(resolve(here, 'linked-selection.mjs'), resolve(directory,'linked-selection.mjs'));
