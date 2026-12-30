@@ -32,6 +32,7 @@ const VK_F: u32 = b'F' as u32;
 pub struct WebView {
     endpoint: Rc<RefCell<Option<String>>>,
     desktop_profile: Option<PathBuf>,
+    desktop_smoke: bool,
     pub dev_tools: Rc<OnceCell<bool>>,
     pub controller: Rc<OnceCell<Controller>>,
     pub channel: ipc::Channel,
@@ -41,9 +42,10 @@ pub struct WebView {
 }
 
 impl WebView {
-    pub fn for_desktop(profile: PathBuf) -> Self {
+    pub fn for_desktop(profile: PathBuf, desktop_smoke: bool) -> Self {
         Self {
             desktop_profile: Some(profile),
+            desktop_smoke,
             ..Self::default()
         }
     }
@@ -149,6 +151,7 @@ impl PartialUi for WebView {
         let endpoint = data.endpoint.clone();
         let webview_flags = "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
         let desktop_mode = data.desktop_profile.is_some();
+        let desktop_smoke = data.desktop_smoke;
         let builder = webview2::EnvironmentBuilder::new();
         let builder = if let Some(profile) = &data.desktop_profile {
             // Use an isolated profile, retaining WebView2 security defaults.
@@ -267,6 +270,9 @@ impl PartialUi for WebView {
                         webview.add_content_loading(move |wv, _| {
                             if desktop_mode && !same_origin(&trusted_origin(&content_endpoint), &wv.get_source()?) {
                                 return Ok(());
+                            }
+                            if desktop_smoke {
+                                wv.execute_script(include_str!("settings-probe.js"), |_| Ok(()))?;
                             }
                             wv.execute_script(format!(
                                     "window.stremio_server_ipc_key='{}'",

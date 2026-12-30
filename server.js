@@ -47188,6 +47188,10 @@
             });
         } catch (err) {}
         console.log("Using app path -> " + appPath), enginefs.router.use((function(req, res, next) {
+            if (process.helloViewUi && process.helloViewUi.listening && req.headers.origin === "http://127.0.0.1:11479" &&
+                (req.socket.remoteAddress === "127.0.0.1" || req.socket.remoteAddress === "::ffff:127.0.0.1")) {
+                return enginefs.sendCORSHeaders(req, res, next);
+            }
             process.env.NO_CORS || !req.headers.origin || req.headers.origin.match(/^https?:\/\/([a-z0-9-]+\.)*strem\.io$/) || req.headers.origin.match(/^https?:\/\/([a-z0-9-]+\.)*stremio\.net$/) || req.headers.origin.match(/^https?:\/\/([a-z0-9-]+\.)*stremio\.com$/) || req.headers.origin.match(/^https?:\/\/([a-z0-9-]+--)?stremio-development\.netlify\.app$/) || req.headers.origin.match(/^https?:\/\/stremio\.github\.io$/) || req.headers.origin.match(/^https?:\/\/([a-z0-9-]+\.)*gstatic\.com$/) || req.headers.origin.match(/^https?:\/\/(127\.0\.0\.1|localhost):11470$/) || req.headers.origin.match(/^https?:\/\/([a-z0-9-]+\.)*peario\.xyz$/) ? enginefs.sendCORSHeaders(req, res, next) : next();
         })), enginefs.router.use("/webui", proxy.webUI);
         var settings = __webpack_require__(106);

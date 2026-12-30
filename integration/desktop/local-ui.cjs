@@ -87,7 +87,11 @@ if (process.env.HELLOVIEW_LOCAL_UI_PRELOAD === '1') {
       console.error('HelloView local UI failed:', error.message);
       process.exit(1);
     });
-    server.listen(PORT, HOST, () => console.log(READY));
+    server.listen(PORT, HOST, () => {
+      // Only a successful bind in this runtime grants the fork origin CORS.
+      process.helloViewUi = server;
+      console.log(READY);
+    });
   } catch (error) {
     console.error('HelloView local UI failed:', error.message);
     process.exit(1);

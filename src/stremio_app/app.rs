@@ -397,6 +397,7 @@ impl MainWindow {
         let mut native_handshake = false;
         let mut native_app_ready = false;
         let mut core_settings_ready = false;
+        let mut document_ready = false;
 
         thread::spawn(move || loop {
             if let Some(msg) = web_rx
@@ -531,6 +532,16 @@ impl MainWindow {
                         }
                         open_sender_web.send(OpenRequest::Ready).ok();
                     }
+                    Some("helloview-settings-probe") if desktop_smoke => {
+                        if let Some(result) = msg.get_params() {
+                            let status = result["status"].as_u64().unwrap_or_default();
+                            let json = result["json"] == true;
+                            let schema = result["schema"] == true;
+                            let failed = result["fetchFailed"] == true;
+                            eprintln!("Desktop smoke: WebView2 GET /settings status={status} json={json} schema={schema} fetchFailed={failed}");
+                            document_ready = status == 200 && json && schema;
+                        }
+                    }
                     Some("helloview-desktop-core-state") => {
                         // Only the explicit smoke mode uses this read-only diagnostic.
                         if desktop_smoke {
@@ -556,7 +567,11 @@ impl MainWindow {
                                     .and_then(|value| value.as_str()).unwrap_or("unreported");
                                 // Fixed guest-only smoke profile. Log a bounded category,
                                 // not the payload (which may contain request details).
-                                let category = if error.contains("missing field") {
+                                let detail = serde_json::from_str::<serde_json::Value>(error).unwrap_or_default();
+                                let code = detail["code"].as_u64().unwrap_or_default();
+                                let category = if detail["message"] == "Failed to fetch: Failed to fetch" {
+                                    "Failed to fetch: Failed to fetch"
+                                } else if error.contains("missing field") {
                                     "missing field"
                                 } else if error.contains("invalid type") {
                                     "invalid type"
@@ -567,7 +582,7 @@ impl MainWindow {
                                 } else {
                                     "other"
                                 };
-                                eprintln!("Desktop smoke: Core settings error category = {category}");
+                                eprintln!("Desktop smoke: Core error code={code} message={category}");
                             }
                             core_settings_ready = state == "Ready" && same_server;
                         }
@@ -685,7 +700,7 @@ impl MainWindow {
                     }
                     None => {}
                 }
-                if desktop_smoke && native_handshake && native_app_ready && core_settings_ready {
+                if desktop_smoke && native_handshake && native_app_ready && core_settings_ready && document_ready {
                     desktop_smoke_passed.store(true, Ordering::Release);
                     quit_sender.notice();
                 }

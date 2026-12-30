@@ -83,7 +83,7 @@ fn main() {
     }
     let desktop_webview = if desktop {
         match stremio_app::desktop_bundle::paths(desktop_smoke) {
-            Ok((_bundle, profile)) => Some(stremio_app::stremio_wevbiew::WebView::for_desktop(profile)),
+            Ok((_bundle, profile)) => Some(stremio_app::stremio_wevbiew::WebView::for_desktop(profile, desktop_smoke)),
             Err(error) => {
                 eprintln!("{error}");
                 exit(1);
