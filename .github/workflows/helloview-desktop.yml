@@ -3,6 +3,9 @@ on:
   push:
     branches: [helloview-v4.3-desktop]
   workflow_dispatch:
+concurrency:
+  group: helloview-desktop-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -76,7 +79,7 @@ jobs:
           Copy-Item bin/* package/ -Recurse
           Copy-Item docs/HELLOVIEW-4.3-DESKTOP.md package/LEGGIMI.md
           Set-Content -Path package/Avvia-HelloView-Desktop.cmd -Value '@echo off', 'cd /d "%~dp0"', '"%~dp0stremio-shell-ng.exe" --helloview-desktop', 'if errorlevel 1 pause' -Encoding ascii
-      - name: Real Desktop startup - native server, WebView2, shell IPC and app-ready
+      - name: Real Desktop startup - native server, WebView2, shell IPC and Core streaming-server ready
         run: |
           $p = Start-Process -FilePath (Join-Path $PWD 'package/stremio-shell-ng.exe') -ArgumentList '--helloview-desktop --helloview-desktop-smoke --no-splash' -WorkingDirectory (Join-Path $PWD 'package') -PassThru -RedirectStandardOutput desktop-stdout.log -RedirectStandardError desktop-stderr.log
           if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Get-Content desktop-stdout.log,desktop-stderr.log; throw 'Desktop startup timed out' }

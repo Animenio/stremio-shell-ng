@@ -395,6 +395,7 @@ impl MainWindow {
         let desktop_smoke = self.desktop_smoke;
         let desktop_smoke_passed = self.desktop_smoke_passed.clone();
         let mut native_handshake = false;
+        let mut native_app_ready = false;
 
         thread::spawn(move || loop {
             if let Some(msg) = web_rx
@@ -520,13 +521,22 @@ impl MainWindow {
                                 .send("check_for_update".to_owned())
                                 .expect("Failed to send value to updater channel");
                         }
-                        if desktop_smoke && native_handshake
-                            && local_server_url.as_deref().is_some_and(super::desktop_bundle::local_server) {
-                            desktop_smoke_passed.store(true, Ordering::Release);
-                            quit_sender.notice();
-                        }
-
+                        native_app_ready = true;
                         open_sender_web.send(OpenRequest::Ready).ok();
+                    }
+                    Some("helloview-desktop-core-ready") => {
+                        // Test the actual Core model's ready server settings, not just
+                        // the existence of the native server process.
+                        if desktop_smoke && native_handshake && native_app_ready {
+                            let ready = msg.get_params().and_then(|params| params.as_str());
+                            if let (Some(ready), Some(expected)) = (ready, local_server_url.as_deref()) {
+                                if super::desktop_bundle::local_server(ready)
+                                    && ready.trim_end_matches('/') == expected.trim_end_matches('/') {
+                                    desktop_smoke_passed.store(true, Ordering::Release);
+                                    quit_sender.notice();
+                                }
+                            }
+                        }
                     }
                     Some("app-load-error") => {
                         if let Some(arg) = msg.get_params() {

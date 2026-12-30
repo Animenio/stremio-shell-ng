@@ -14,6 +14,7 @@ test('Desktop overlay excludes test routes and leaves native platform/IPC unchan
             'const fixture = identifyLinked(params, decoded, profile.addons) ?? identifyDemo(params, decoded);',
         'src/routes/Details/Streams/useStreamPlay.ts':
             'const embeddedHref = linkedEmbedRoute(stream, videoId, profile.addons) ?? externalEmbedRoute(stream, videoId);',
+        'src/App/ShellOpenHandler.ts': '    useEffect(() => {\n        if (pendingTorrent === null || streamingServer.settings === null',
         'src/common/Platform/shell/useShell.ts': 'const IPC = globalThis?.chrome?.webview;',
         'src/index.js': "platform: globalThis.chrome?.webview ? 'desktop' : 'web',",
     };
@@ -26,6 +27,10 @@ test('Desktop overlay excludes test routes and leaves native platform/IPC unchan
         for (const [file, text] of Object.entries(files)) {
             const result = readFileSync(join(root,file),'utf8');
             if (file.includes('Platform') || file === 'src/index.js') assert.equal(result,text);
+            else if (file.includes('ShellOpenHandler')) {
+                assert.match(result, /helloview-desktop-core-ready/);
+                assert.match(result, /streamingServer.settings\?\.type === 'Ready'/);
+            }
             else {
                 assert.match(result,/helloview-desktop\.test/);
                 assert.match(result,/globalThis\.chrome\?\.webview/);

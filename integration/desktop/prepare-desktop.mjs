@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 if (process.argv.length !== 3) throw new Error('Usage: prepare-desktop.mjs STREMIO_WEB_PATH');
 const root = resolve(process.argv[2]);
-const desktop = "location.origin === 'https://helloview-desktop.test' && !!globalThis.chrome?.webview";
+const desktop = "globalThis.location.origin === 'https://helloview-desktop.test' && !!globalThis.chrome?.webview";
 function replace(path, needle, replacement) {
   const file = resolve(root, path);
   const old = readFileSync(file, 'utf8');
@@ -17,4 +17,17 @@ replace('src/routes/Player/ReadOnlyEmbeddedPlayer.js',
 replace('src/routes/Details/Streams/useStreamPlay.ts',
   'const embeddedHref = linkedEmbedRoute(stream, videoId, profile.addons) ?? externalEmbedRoute(stream, videoId);',
   `const embeddedHref = (${desktop}) ? linkedEmbedRoute(stream, videoId, profile.addons) : null;`);
+// This readiness signal is accepted only by the fork's explicit smoke mode.
+// The actual Core streaming-server model must have loaded server settings.
+replace('src/App/ShellOpenHandler.ts',
+  '    useEffect(() => {\n        if (pendingTorrent === null || streamingServer.settings === null',
+  `    useEffect(() => {
+        if ((${desktop}) && initialized && streamingServer.settings?.type === 'Ready'
+            && typeof streamingServer.selected?.transportUrl === 'string') {
+            send('helloview-desktop-core-ready', streamingServer.selected.transportUrl);
+        }
+    }, [initialized, streamingServer.settings, streamingServer.selected?.transportUrl, send]);
+
+    useEffect(() => {
+        if (pendingTorrent === null || streamingServer.settings === null`);
 console.log('Native Desktop overlay: existing IPC preserved, only existing addon page links routed.');

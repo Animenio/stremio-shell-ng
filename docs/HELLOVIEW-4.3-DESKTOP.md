@@ -38,7 +38,7 @@ Desktop mode to avoid replacing the fork. Official distribution is unchanged.
 Automated tests: linked movie/episode identity, malformed or foreign
 links, separate episode progress, provider event origin/source validation.
 The Windows workflow starts the compiled shell, original local streaming
-server and actual WebView2, and requires native IPC handshake and app-ready.
+server and actual WebView2, and requires native IPC handshake, app-ready and ready server settings from the Core model.
 These are startup and data-only checks, not tests of provider streams
 or account synchronization. Cross-device continuity requires support
 from the actual provider, the ordinary Stremio account machinery and
