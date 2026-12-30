@@ -1,0 +1,105 @@
+name: HelloView 4.3 - native Stremio Desktop
+on:
+  push:
+    branches: [helloview-v4.3-desktop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: helloview
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test episode identity, link routing, progress events (data only)
+        working-directory: helloview
+        run: node --test integration/authorized-embed/*.test.mjs integration/stremio-web-readonly/*.test.mjs integration/desktop/*.test.mjs
+      - uses: actions/checkout@v6
+        with:
+          repository: Stremio/stremio-web
+          ref: 6396c4ca9a843a27a15459abc8bcca665d8f59b8
+          path: upstream
+          persist-credentials: false
+      - name: Apply Desktop-only source overlays
+        run: |
+          node helloview/integration/stremio-web-readonly/apply.mjs upstream
+          node helloview/integration/desktop/prepare-desktop.mjs upstream
+      - name: Build pinned original frontend
+        working-directory: upstream
+        run: |
+          npm install -g pnpm@11.8.0
+          pnpm install --frozen-lockfile
+          pnpm run build --env SERVICE_WORKER_DISABLED=true
+      - name: Stage upstream license and source reference
+        run: |
+          cp upstream/LICENSE* upstream/build/
+          printf '%s\n' 'https://github.com/Stremio/stremio-web/tree/6396c4ca9a843a27a15459abc8bcca665d8f59b8' > upstream/build/UPSTREAM-SOURCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helloview-desktop-frontend
+          path: upstream/build/
+          include-hidden-files: true
+          retention-days: 7
+
+  windows:
+    needs: frontend
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: x86_64-pc-windows-msvc
+      - uses: actions/download-artifact@v4
+        with:
+          name: helloview-desktop-frontend
+          path: package/web
+      - name: Native shell Rust tests and build
+        run: |
+          cargo test --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --target x86_64-pc-windows-msvc
+      - name: Stage the actual Stremio Desktop shell and runtime
+        run: |
+          Copy-Item target/x86_64-pc-windows-msvc/debug/stremio-shell-ng.exe package/
+          Copy-Item libmpv-2.dll, server.js, LICENSE.md package/
+          Copy-Item bin/* package/ -Recurse
+          Copy-Item docs/HELLOVIEW-4.3-DESKTOP.md package/LEGGIMI.md
+          Set-Content -Path package/Avvia-HelloView-Desktop.cmd -Value '@echo off', 'cd /d "%~dp0"', '"%~dp0stremio-shell-ng.exe" --helloview-desktop', 'if errorlevel 1 pause' -Encoding ascii
+      - name: Real Desktop startup - native server, WebView2, shell IPC and app-ready
+        run: |
+          $p = Start-Process -FilePath (Join-Path $PWD 'package/stremio-shell-ng.exe') -ArgumentList '--helloview-desktop --helloview-desktop-smoke --no-splash' -WorkingDirectory (Join-Path $PWD 'package') -PassThru -RedirectStandardOutput desktop-stdout.log -RedirectStandardError desktop-stderr.log
+          if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Get-Content desktop-stdout.log,desktop-stderr.log; throw 'Desktop startup timed out' }
+          Get-Content desktop-stdout.log,desktop-stderr.log
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path desktop-stderr.log -Pattern 'HELLOVIEW_DESKTOP_SMOKE_PASS' -Quiet)) { throw 'Real native Desktop startup check failed' }
+      - name: Record corresponding source and hashes
+        run: |
+          $source = "https://github.com/${{ github.repository }}/tree/${{ github.sha }}"
+          Set-Content package/SHELL-SOURCE.txt $source -Encoding ascii
+          Get-ChildItem package -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring((Join-Path $PWD 'package').Length + 1)
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $relative"
+          } | Set-Content package/SHA256SUMS.txt -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HelloView-4.3-Desktop-Windows-x64
+          path: package/
+          include-hidden-files: true
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: helloView-desktop-startup-logs
+          path: desktop-*.log
+          if-no-files-found: ignore
+          retention-days: 7

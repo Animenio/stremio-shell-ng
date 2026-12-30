@@ -8,7 +8,10 @@ use std::{
     io::Read,
     path::Path,
     str,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     thread, time,
 };
 use url::Url;
@@ -71,6 +74,9 @@ pub struct MainWindow {
     pub command: String,
     pub commands_server: RefCell<Option<PipeServer>>,
     pub webui_url: String,
+    pub desktop_bundle: bool,
+    pub desktop_smoke: bool,
+    pub desktop_smoke_passed: Arc<AtomicBool>,
     pub no_splash: bool,
     pub dev_tools: bool,
     pub start_hidden: bool,
@@ -204,6 +210,9 @@ impl MainWindow {
         }
     }
     fn on_init(&self) {
+        if self.desktop_bundle {
+            self.window.set_text("HelloView Desktop (Stremio fork)");
+        }
         self.webview.dev_tools.set(self.dev_tools).ok();
         if let Some(hwnd) = self.window.handle.hwnd() {
             if let Ok(mut saved_style) = self.saved_window_style.try_borrow_mut() {
@@ -294,47 +303,49 @@ impl MainWindow {
         let pending_update = Arc::new(Mutex::new(None));
         let pending_update_web = pending_update.clone();
 
-        thread::spawn(move || {
-            if let Err(error) = updater::cleanup_updates() {
-                eprintln!("Failed to clean up previous updates: {error}");
-            }
-            loop {
-                if let Ok(msg) = updater_rx.recv() {
-                    if msg == "check_for_update" {
-                        break;
-                    }
+        if !self.desktop_bundle {
+            thread::spawn(move || {
+                if let Err(error) = updater::cleanup_updates() {
+                    eprintln!("Failed to clean up previous updates: {error}");
                 }
-            }
-
-            loop {
-                let updater_endpoint = if let Some(ref endpoint) = autoupdater_endpoint {
-                    endpoint.clone()
-                } else {
-                    let mut rng = rand::thread_rng();
-                    let index = rng.gen_range(0..UPDATE_ENDPOINT.len());
-                    let mut url = Url::parse(UPDATE_ENDPOINT[index]).unwrap();
-                    url.query_pairs_mut().append_pair("arch", env!("ARCH"));
-                    if release_candidate {
-                        url.query_pairs_mut().append_pair("rc", "true");
-                    }
-                    url
-                };
-
-                match updater::autoupdate(&updater_endpoint, release_candidate, force_update) {
-                    Ok(update) => {
-                        println!("New version ready to install v{}", update.version);
-                        let previous = pending_update.lock().unwrap().replace(update);
-                        if let Some(previous) = previous {
-                            previous.cleanup();
+                loop {
+                    if let Ok(msg) = updater_rx.recv() {
+                        if msg == "check_for_update" {
+                            break;
                         }
-                        web_tx_upd.send(RPCResponse::update_available()).ok();
                     }
-                    Err(e) => eprintln!("Failed to fetch updates: {e}"),
                 }
 
-                thread::sleep(time::Duration::from_secs(UPDATE_INTERVAL));
-            }
-        }); // thread
+                loop {
+                    let updater_endpoint = if let Some(ref endpoint) = autoupdater_endpoint {
+                        endpoint.clone()
+                    } else {
+                        let mut rng = rand::thread_rng();
+                        let index = rng.gen_range(0..UPDATE_ENDPOINT.len());
+                        let mut url = Url::parse(UPDATE_ENDPOINT[index]).unwrap();
+                        url.query_pairs_mut().append_pair("arch", env!("ARCH"));
+                        if release_candidate {
+                            url.query_pairs_mut().append_pair("rc", "true");
+                        }
+                        url
+                    };
+
+                    match updater::autoupdate(&updater_endpoint, release_candidate, force_update) {
+                        Ok(update) => {
+                            println!("New version ready to install v{}", update.version);
+                            let previous = pending_update.lock().unwrap().replace(update);
+                            if let Some(previous) = previous {
+                                previous.cleanup();
+                            }
+                            web_tx_upd.send(RPCResponse::update_available()).ok();
+                        }
+                        Err(e) => eprintln!("Failed to fetch updates: {e}"),
+                    }
+
+                    thread::sleep(time::Duration::from_secs(UPDATE_INTERVAL));
+                }
+            }); // thread
+        }
 
         // Single application IPC
         if let Some(mut listener) = self.commands_server.borrow_mut().take() {
@@ -380,6 +391,10 @@ impl MainWindow {
         let requested_interface_scale = self.requested_interface_scale.clone();
         let webui_events = self.webui_events.clone();
         let webui_sender = self.webui_notice.sender();
+        let desktop_bundle = self.desktop_bundle;
+        let desktop_smoke = self.desktop_smoke;
+        let desktop_smoke_passed = self.desktop_smoke_passed.clone();
+        let mut native_handshake = false;
 
         thread::spawn(move || loop {
             if let Some(msg) = web_rx
@@ -391,6 +406,7 @@ impl MainWindow {
                 match msg.get_method() {
                     // The handshake. Here we send some useful data to the WEB UI
                     None if msg.is_handshake() => {
+                        native_handshake = local_server_url.as_deref().is_some_and(super::desktop_bundle::local_server);
                         web_tx_web
                             .send(RPCResponse::get_handshake(
                                 local_server_url.as_deref(),
@@ -499,9 +515,16 @@ impl MainWindow {
                         web_tx_web
                             .send(RPCResponse::visibility_change(true, 1, false))
                             .ok();
-                        updater_tx_web
-                            .send("check_for_update".to_owned())
-                            .expect("Failed to send value to updater channel");
+                        if !desktop_bundle {
+                            updater_tx_web
+                                .send("check_for_update".to_owned())
+                                .expect("Failed to send value to updater channel");
+                        }
+                        if desktop_smoke && native_handshake
+                            && local_server_url.as_deref().is_some_and(super::desktop_bundle::local_server) {
+                            desktop_smoke_passed.store(true, Ordering::Release);
+                            quit_sender.notice();
+                        }
 
                         open_sender_web.send(OpenRequest::Ready).ok();
                     }
@@ -638,7 +661,9 @@ impl MainWindow {
         if let Some(sender) = self.open_media_sender.borrow().as_ref() {
             sender.send(OpenRequest::Reset).ok();
         }
-        let endpoint = if self.webui_url.trim_end_matches('/') == WEB_ENDPOINT.trim_end_matches('/')
+        let endpoint = if self.desktop_bundle {
+            super::desktop_bundle::endpoint(self.local_server_url.lock().unwrap().as_deref())
+        } else if self.webui_url.trim_end_matches('/') == WEB_ENDPOINT.trim_end_matches('/')
         {
             server_url
                 .map(web_endpoint_with_streaming_server)
@@ -755,6 +780,11 @@ impl MainWindow {
             match event {
                 ServerEvent::Ready(endpoint) => self.load_webui(Some(&endpoint)),
                 ServerEvent::Failed(details) => {
+                    if self.desktop_smoke {
+                        eprintln!("HelloView Desktop server startup failed: {details}");
+                        self.on_exit();
+                        return;
+                    }
                     *self.local_server_url.lock().unwrap() = None;
                     if let Some(sender) = self.open_media_sender.borrow().as_ref() {
                         sender.send(OpenRequest::Reset).ok();

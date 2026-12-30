@@ -1,6 +1,7 @@
 pub mod app;
 pub use app::MainWindow;
 pub mod audio_output;
+pub mod desktop_bundle;
 pub mod discord;
 pub mod external_player;
 pub mod gpu_video_processing;

@@ -1,7 +1,7 @@
 #![cfg_attr(all(not(test), not(debug_assertions)), windows_subsystem = "windows")]
 #[macro_use]
 extern crate bitflags;
-use std::{cell::RefCell, path::Path, process::exit};
+use std::{cell::RefCell, path::Path, process::exit, sync::atomic::Ordering};
 use url::Url;
 use whoami::username;
 
@@ -21,6 +21,10 @@ use crate::stremio_app::{
 #[clap(version)]
 struct Opt {
     command: Option<String>,
+    #[clap(long, help = "Start the native shell with the bundled HelloView frontend")]
+    helloview_desktop: bool,
+    #[clap(long, hide = true, requires = "helloview_desktop")]
+    helloview_desktop_smoke: bool,
     #[clap(long, help = "Open the isolated HelloView video demonstration only")]
     helloview_demo: bool,
     #[clap(long, hide = true, conflicts_with_all = ["helloview_demo", "command", "helloview_account_demo"])]
@@ -68,6 +72,26 @@ fn main() {
     nwg::enable_visual_styles();
 
     let opt = Opt::parse();
+    let desktop = opt.helloview_desktop;
+    let desktop_smoke = opt.helloview_desktop_smoke;
+    if desktop && (opt.development || opt.staging || opt.webui_url != WEB_ENDPOINT
+        || opt.helloview_demo || opt.helloview_adapter_smoke || opt.helloview_account_demo.is_some()
+        || opt.autoupdater_endpoint.is_some() || opt.force_update || opt.release_candidate
+        || (desktop_smoke && (opt.command.is_some() || opt.start_hidden))) {
+        eprintln!("HelloView Desktop cannot be combined with demo, custom web UI, updater or smoke-incompatible options.");
+        exit(1);
+    }
+    let desktop_webview = if desktop {
+        match stremio_app::desktop_bundle::paths(desktop_smoke) {
+            Ok((bundle, profile)) => Some(stremio_app::stremio_wevbiew::WebView::for_desktop(bundle, profile)),
+            Err(error) => {
+                eprintln!("{error}");
+                exit(1);
+            }
+        }
+    } else {
+        None
+    };
 
     // A user-selected fixed deep link uses the installed client's normal player and login.
     // Do not register a URI handler, access the account or start the fork's server/updater.
@@ -126,9 +150,10 @@ fn main() {
         .unwrap_or_default();
 
     // Single application IPC
-    let mut commands_path = IPC_PATH.to_string();
+    let mut commands_path = if desktop { stremio_app::desktop_bundle::IPC_PATH } else { IPC_PATH }.to_string();
     // Append the username so it works per User
     commands_path.push_str(&username());
+    if desktop_smoke { commands_path.push_str(&uuid::Uuid::new_v4().to_string()); }
     let socket_path = Path::new(&commands_path);
     let commands_server = match acquire_single_instance(
         socket_path,
@@ -159,10 +184,13 @@ fn main() {
     };
 
     nwg::init().expect("Failed to init Native Windows GUI");
-    let _app = MainWindow::build_ui(MainWindow {
+    let app = MainWindow::build_ui(MainWindow {
         command,
         commands_server: RefCell::new(commands_server),
         webui_url,
+        desktop_bundle: desktop,
+        desktop_smoke,
+        webview: desktop_webview.unwrap_or_default(),
         no_splash: opt.no_splash,
         dev_tools: opt.development || opt.dev_tools,
         start_hidden: opt.start_hidden,
@@ -173,6 +201,13 @@ fn main() {
     })
     .expect("Failed to build UI");
     nwg::dispatch_thread_events();
+    if desktop_smoke {
+        if app.desktop_smoke_passed.load(Ordering::Acquire) {
+            eprintln!("HELLOVIEW_DESKTOP_SMOKE_PASS");
+        } else {
+            exit(1);
+        }
+    }
 }
 
 #[cfg(test)]
