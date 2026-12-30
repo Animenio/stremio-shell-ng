@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 use url::Url;
 
-pub const HOST: &str = "helloview-desktop.test";
+pub const UI_ORIGIN: &str = "http://127.0.0.1:11479";
 pub const IPC_PATH: &str = "//./pipe/com.helloview.desktop.";
 
 pub fn local_server(url: &str) -> bool {
@@ -15,7 +15,7 @@ pub fn local_server(url: &str) -> bool {
 }
 
 pub fn endpoint(server: Option<&str>) -> String {
-    let base = format!("https://{HOST}/index.html#/");
+    let base = format!("{UI_ORIGIN}/index.html#/");
     match server.filter(|url| local_server(url)) {
         Some(url) => {
             let encoded = url::form_urlencoded::byte_serialize(
@@ -39,7 +39,11 @@ pub fn paths(smoke: bool) -> Result<(PathBuf, PathBuf), String> {
         }
     }
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-    let bundle = exe.parent().ok_or("Cannot locate executable")?.join("web");
+    let package = exe.parent().ok_or("Cannot locate executable")?;
+    let bundle = package.join("web");
+    if !package.join("helloview-local-ui.cjs").is_file() {
+        return Err("Missing bundled helloview-local-ui.cjs. Extract the entire package.".to_owned());
+    }
     if !bundle.join("index.html").is_file() {
         return Err("Missing bundled web/index.html. Extract the entire package.".to_owned());
     }
@@ -81,7 +85,7 @@ mod tests {
     fn only_a_loopback_server_can_be_advertised() {
         assert_eq!(
             endpoint(Some("http://127.0.0.1:11470/")),
-            "https://helloview-desktop.test/index.html#/?streamingServerUrl=http%3A%2F%2F127.0.0.1%3A11470"
+            "http://127.0.0.1:11479/index.html#/?streamingServerUrl=http%3A%2F%2F127.0.0.1%3A11470"
         );
         assert_eq!(endpoint(None), endpoint(Some("https://example.test/")));
         assert_eq!(endpoint(None), endpoint(Some("https://localhost@example.test/")));

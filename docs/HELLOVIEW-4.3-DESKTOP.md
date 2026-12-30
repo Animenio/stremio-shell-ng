@@ -26,7 +26,7 @@ returned by the installed matching addon can select the embedded route.
    There is no HLS extraction, proxy, provider injection or media conversion.
 
 The bundled Desktop frontend has a separate WebView2 profile and a
-separate single-instance pipe. Its original local server uses a separate settings file through the upstream SETTINGS_PATH option. It does not import login credentials.
+separate single-instance pipe. The frontend is served by a static loopback-only origin at http://127.0.0.1:11479, with no proxy or remote fetch. The fixed port must be free; the fork refuses startup if it cannot bind. The origin differs from the earlier experimental virtual host, so sign-in may need to be repeated. Its original local server uses a separate settings file through the upstream SETTINGS_PATH option. It does not import login credentials.
 Some standard native settings may still be shared with the official
 client. This is an unsigned experimental debug build: do not use
 personal credentials before reviewing and independently trusting the

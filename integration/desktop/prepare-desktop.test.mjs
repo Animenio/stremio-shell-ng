@@ -32,7 +32,7 @@ test('Desktop overlay excludes test routes and leaves native platform/IPC unchan
                 assert.match(result, /streamingServer.settings\?\.type/);
             }
             else {
-                assert.match(result,/helloview-desktop\.test/);
+                assert.match(result,/http:\/\/127\.0\.0\.1:11479/);
                 assert.match(result,/globalThis\.chrome\?\.webview/);
                 assert.doesNotMatch(result,/identifyDemo\(|externalEmbedRoute\(/);
             }

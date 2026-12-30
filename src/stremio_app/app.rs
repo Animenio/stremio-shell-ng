@@ -828,6 +828,7 @@ impl MainWindow {
             match event {
                 ServerEvent::Ready(endpoint) => self.load_webui(Some(&endpoint)),
                 ServerEvent::Failed(details) => {
+                    self.webview.revoke_desktop_origin();
                     if self.desktop_smoke {
                         eprintln!("HelloView Desktop server startup failed: {details}");
                         self.on_exit();

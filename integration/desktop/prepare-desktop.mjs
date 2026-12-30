@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 if (process.argv.length !== 3) throw new Error('Usage: prepare-desktop.mjs STREMIO_WEB_PATH');
 const root = resolve(process.argv[2]);
-const desktop = "globalThis.location.origin === 'https://helloview-desktop.test' && !!globalThis.chrome?.webview";
+const desktop = "globalThis.location.origin === 'http://127.0.0.1:11479' && !!globalThis.chrome?.webview";
 function replace(path, needle, replacement) {
   const file = resolve(root, path);
   const old = readFileSync(file, 'utf8');

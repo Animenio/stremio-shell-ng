@@ -12,6 +12,7 @@ use url::{Host, Url};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const READY_PREFIX: &str = "EngineFS server started at ";
+const UI_READY: &str = "HelloView local UI ready";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ServerEvent {
@@ -23,6 +24,7 @@ enum Message {
     Start,
     Stop,
     Ready(String),
+    LocalUiReady,
     OutputClosed,
     OutputError(String),
 }
@@ -36,8 +38,25 @@ pub struct ServerProcess {
 
 impl ServerProcess {
     pub fn new(
+        command: impl FnMut() -> Result<Command, String> + Send + 'static,
+        timeout: Duration,
+        notify: impl Fn() + Send + 'static,
+    ) -> Self {
+        Self::new_with_readiness(command, timeout, false, notify)
+    }
+
+    pub fn new_with_local_ui(
+        command: impl FnMut() -> Result<Command, String> + Send + 'static,
+        timeout: Duration,
+        notify: impl Fn() + Send + 'static,
+    ) -> Self {
+        Self::new_with_readiness(command, timeout, true, notify)
+    }
+
+    fn new_with_readiness(
         mut command: impl FnMut() -> Result<Command, String> + Send + 'static,
         timeout: Duration,
+        require_ui: bool,
         notify: impl Fn() + Send + 'static,
     ) -> Self {
         let (sender, receiver) = flume::unbounded();
@@ -57,6 +76,7 @@ impl ServerProcess {
                             run_server(
                                 &mut command,
                                 timeout,
+                                require_ui,
                                 &worker_sender,
                                 &receiver,
                                 &logs,
@@ -103,6 +123,7 @@ impl Drop for ServerProcess {
 fn run_server(
     command: &mut Command,
     timeout: Duration,
+    require_ui: bool,
     sender: &Sender<Message>,
     receiver: &Receiver<Message>,
     logs: &Logs,
@@ -137,6 +158,8 @@ fn run_server(
         thread::spawn(move || read_output(stderr, false, &stderr_sender, &stderr_logs));
 
     let mut deadline = Some(Instant::now() + timeout);
+    let mut local_ui_ready = !require_ui;
+    let mut streaming_endpoint = None;
     let result = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Err(format!("The streaming server exited ({status}).")),
@@ -163,14 +186,23 @@ fn run_server(
             .unwrap_or(POLL_INTERVAL);
         match receiver.recv_timeout(wait) {
             Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => break Ok(()),
-            Ok(Message::Ready(endpoint)) if deadline.take().is_some() => {
-                emit(ServerEvent::Ready(endpoint));
+            Ok(Message::Ready(endpoint)) if deadline.is_some() && streaming_endpoint.is_none() => {
+                streaming_endpoint = Some(endpoint);
+            }
+            Ok(Message::LocalUiReady) if deadline.is_some() => {
+                local_ui_ready = true;
             }
             Ok(Message::OutputClosed) if deadline.is_some() => {
                 break Err("The streaming server closed its startup output before reporting an HTTP endpoint.".to_string());
             }
             Ok(Message::OutputError(error)) => break Err(error),
             Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+        }
+        if local_ui_ready && deadline.is_some() {
+            if let Some(endpoint) = streaming_endpoint.take() {
+                deadline = None;
+                emit(ServerEvent::Ready(endpoint));
+            }
         }
     };
 
@@ -211,7 +243,9 @@ fn read_output(output: impl Read, stdout: bool, sender: &Sender<Message>, logs: 
             }
         }
         if stdout {
-            if let Some(endpoint) = line.strip_prefix(READY_PREFIX) {
+            if line == UI_READY {
+                sender.send(Message::LocalUiReady).ok();
+            } else if let Some(endpoint) = line.strip_prefix(READY_PREFIX) {
                 let message = match parse_endpoint(endpoint) {
                     Some(endpoint) => Message::Ready(endpoint),
                     None => Message::OutputError(format!(
@@ -340,6 +374,34 @@ mod tests {
             process.events.recv_timeout(Duration::from_millis(200)),
             Err(RecvTimeoutError::Timeout)
         ));
+    }
+
+    #[test]
+    fn desktop_requires_both_startup_markers_in_either_order() {
+        for script in [
+            r#"console.log('EngineFS server started at http://127.0.0.1:11470');
+                setTimeout(() => console.log('HelloView local UI ready'), 700);
+                setInterval(() => {}, 1000);"#,
+            r#"console.log('HelloView local UI ready');
+                setTimeout(() => console.log('EngineFS server started at http://127.0.0.1:11470'), 700);
+                setInterval(() => {}, 1000);"#,
+        ] {
+            let process = ServerProcess::new_with_local_ui(
+                move || Ok(script_command(script)), TEST_TIMEOUT, || {}
+            );
+            process.start();
+            assert!(matches!(process.events.recv_timeout(Duration::from_millis(300)), Err(RecvTimeoutError::Timeout)));
+            assert_eq!(ready(&process), "http://127.0.0.1:11470/");
+        }
+    }
+
+    #[test]
+    fn desktop_does_not_authorize_streaming_server_without_local_ui() {
+        let process = ServerProcess::new_with_local_ui(
+            || Ok(script_command(HTTP_SERVER)), Duration::from_secs(2), || {}
+        );
+        process.start();
+        assert!(failed(&process).contains("did not start within 2 seconds"));
     }
 
     #[test]

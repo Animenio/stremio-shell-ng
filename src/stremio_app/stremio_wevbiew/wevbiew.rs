@@ -7,7 +7,6 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::mem;
-use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -15,7 +14,7 @@ use std::thread;
 use std::time::Instant;
 use urlencoding::decode;
 use webview2::{check_hresult, Controller, WebErrorStatus};
-use webview2_sys::{HostResourceAccessKind, ICoreWebView2Settings3, ICoreWebView2_3};
+use webview2_sys::ICoreWebView2Settings3;
 use winapi::shared::windef::HWND;
 use winapi::um::winuser::{
     GetClientRect, GetKeyState, VK_CONTROL, VK_F7, VK_LEFT, VK_RIGHT, WM_APPCOMMAND, WM_SETFOCUS,
@@ -32,7 +31,6 @@ const VK_F: u32 = b'F' as u32;
 #[derive(Default)]
 pub struct WebView {
     endpoint: Rc<RefCell<Option<String>>>,
-    desktop_bundle: Option<PathBuf>,
     desktop_profile: Option<PathBuf>,
     pub dev_tools: Rc<OnceCell<bool>>,
     pub controller: Rc<OnceCell<Controller>>,
@@ -43,11 +41,16 @@ pub struct WebView {
 }
 
 impl WebView {
-    pub fn for_desktop(bundle: PathBuf, profile: PathBuf) -> Self {
+    pub fn for_desktop(profile: PathBuf) -> Self {
         Self {
-            desktop_bundle: Some(bundle),
             desktop_profile: Some(profile),
             ..Self::default()
+        }
+    }
+
+    pub fn revoke_desktop_origin(&self) {
+        if self.desktop_profile.is_some() {
+            *self.endpoint.borrow_mut() = None;
         }
     }
 
@@ -145,7 +148,7 @@ impl PartialUi for WebView {
         let controller_clone = data.controller.clone();
         let endpoint = data.endpoint.clone();
         let webview_flags = "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
-        let bundle = data.desktop_bundle.clone();
+        let desktop_mode = data.desktop_profile.is_some();
         let builder = webview2::EnvironmentBuilder::new();
         let builder = if let Some(profile) = &data.desktop_profile {
             // Use an isolated profile, retaining WebView2 security defaults.
@@ -172,17 +175,6 @@ impl PartialUi for WebView {
                     let webview = controller
                             .get_webview()
                             .expect("Cannot obtain webview from controller");
-                    if let Some(folder) = &bundle {
-                        let host: Vec<u16> = std::ffi::OsStr::new(crate::stremio_app::desktop_bundle::HOST)
-                            .encode_wide().chain(std::iter::once(0)).collect();
-                        let folder: Vec<u16> = folder.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-                        let mapping = webview.as_inner().get_interface::<dyn ICoreWebView2_3>()
-                            .expect("HelloView Desktop requires current WebView2 Runtime");
-                        check_hresult(unsafe {
-                            mapping.set_virtual_host_name_to_folder_mapping(
-                                host.as_ptr(), folder.as_ptr(), HostResourceAccessKind::Deny)
-                        }).expect("Cannot map the bundled HelloView frontend");
-                    }
                     let settings = webview.get_settings().unwrap();
                     settings.put_is_status_bar_enabled(false).ok();
                     settings.put_are_dev_tools_enabled(true).ok();
@@ -220,6 +212,11 @@ impl PartialUi for WebView {
                         let uri = event.get_uri()?;
                         if !same_origin(&trusted_origin(&navigation_endpoint), &uri) {
                             event.put_cancel(true)?;
+                            if desktop_mode && url::Url::parse(&uri).is_ok_and(|url| {
+                                url.origin().ascii_serialization() == crate::stremio_app::desktop_bundle::UI_ORIGIN
+                            }) {
+                                return Ok(());
+                            }
                             if let Some(final_url) = safe_url(&uri) {
                                 if let Err(e) = open::that(final_url) {
                                     eprintln!("Failed to open URL: {e}");
@@ -266,7 +263,11 @@ impl PartialUi for WebView {
                             Ok(())
                         }).expect("Cannot add full screen element changed");
 
+                        let content_endpoint = endpoint.clone();
                         webview.add_content_loading(move |wv, _| {
+                            if desktop_mode && !same_origin(&trusted_origin(&content_endpoint), &wv.get_source()?) {
+                                return Ok(());
+                            }
                             wv.execute_script(format!(
                                     "window.stremio_server_ipc_key='{}'",
                                     std::env::var(SERVER_IPC_KEY).unwrap_or_default()

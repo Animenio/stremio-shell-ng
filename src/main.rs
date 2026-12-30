@@ -83,7 +83,7 @@ fn main() {
     }
     let desktop_webview = if desktop {
         match stremio_app::desktop_bundle::paths(desktop_smoke) {
-            Ok((bundle, profile)) => Some(stremio_app::stremio_wevbiew::WebView::for_desktop(bundle, profile)),
+            Ok((_bundle, profile)) => Some(stremio_app::stremio_wevbiew::WebView::for_desktop(profile)),
             Err(error) => {
                 eprintln!("{error}");
                 exit(1);
@@ -191,6 +191,7 @@ fn main() {
         desktop_bundle: desktop,
         desktop_smoke,
         webview: desktop_webview.unwrap_or_default(),
+        server: if desktop { stremio_app::stremio_server::StremioServer::for_desktop() } else { Default::default() },
         no_splash: opt.no_splash,
         dev_tools: opt.development || opt.dev_tools,
         start_hidden: opt.start_hidden,
