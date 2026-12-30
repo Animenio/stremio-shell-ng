@@ -28,8 +28,8 @@ test('Desktop overlay excludes test routes and leaves native platform/IPC unchan
             const result = readFileSync(join(root,file),'utf8');
             if (file.includes('Platform') || file === 'src/index.js') assert.equal(result,text);
             else if (file.includes('ShellOpenHandler')) {
-                assert.match(result, /helloview-desktop-core-ready/);
-                assert.match(result, /streamingServer.settings\?\.type === 'Ready'/);
+                assert.match(result, /helloview-desktop-core-state/);
+                assert.match(result, /streamingServer.settings\?\.type/);
             }
             else {
                 assert.match(result,/helloview-desktop\.test/);

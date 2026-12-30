@@ -43,6 +43,15 @@ pub fn paths(smoke: bool) -> Result<(PathBuf, PathBuf), String> {
     if !bundle.join("index.html").is_file() {
         return Err("Missing bundled web/index.html. Extract the entire package.".to_owned());
     }
+    // The upstream server assumes its roaming settings directory already exists
+    // when persisting defaults on the first launch. Never overwrite user settings.
+    let server_settings = dirs::config_dir()
+        .ok_or("Cannot locate roaming application data")?
+        .join("stremio")
+        .join("stremio-server");
+    std::fs::create_dir_all(&server_settings).map_err(|error| {
+        format!("Cannot initialize the Stremio server settings directory: {error}")
+    })?;
     let profile = if smoke {
         std::env::temp_dir().join(format!("HelloView-smoke-{}", uuid::Uuid::new_v4()))
     } else {

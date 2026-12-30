@@ -22,9 +22,11 @@ replace('src/routes/Details/Streams/useStreamPlay.ts',
 replace('src/App/ShellOpenHandler.ts',
   '    useEffect(() => {\n        if (pendingTorrent === null || streamingServer.settings === null',
   `    useEffect(() => {
-        if ((${desktop}) && initialized && streamingServer.settings?.type === 'Ready'
-            && typeof streamingServer.selected?.transportUrl === 'string') {
-            send('helloview-desktop-core-ready', streamingServer.selected.transportUrl);
+        if ((${desktop}) && initialized) {
+            send('helloview-desktop-core-state', {
+                state: streamingServer.settings?.type || 'none',
+                selected: streamingServer.selected?.transportUrl || null,
+            });
         }
     }, [initialized, streamingServer.settings, streamingServer.selected?.transportUrl, send]);
 

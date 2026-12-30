@@ -396,6 +396,7 @@ impl MainWindow {
         let desktop_smoke_passed = self.desktop_smoke_passed.clone();
         let mut native_handshake = false;
         let mut native_app_ready = false;
+        let mut core_settings_ready = false;
 
         thread::spawn(move || loop {
             if let Some(msg) = web_rx
@@ -408,6 +409,9 @@ impl MainWindow {
                     // The handshake. Here we send some useful data to the WEB UI
                     None if msg.is_handshake() => {
                         native_handshake = local_server_url.as_deref().is_some_and(super::desktop_bundle::local_server);
+                        if desktop_smoke {
+                            eprintln!("Desktop smoke: IPC handshake, local server = {native_handshake}");
+                        }
                         web_tx_web
                             .send(RPCResponse::get_handshake(
                                 local_server_url.as_deref(),
@@ -522,20 +526,32 @@ impl MainWindow {
                                 .expect("Failed to send value to updater channel");
                         }
                         native_app_ready = true;
+                        if desktop_smoke {
+                            eprintln!("Desktop smoke: app-ready received");
+                        }
                         open_sender_web.send(OpenRequest::Ready).ok();
                     }
-                    Some("helloview-desktop-core-ready") => {
-                        // Test the actual Core model's ready server settings, not just
-                        // the existence of the native server process.
-                        if desktop_smoke && native_handshake && native_app_ready {
-                            let ready = msg.get_params().and_then(|params| params.as_str());
-                            if let (Some(ready), Some(expected)) = (ready, local_server_url.as_deref()) {
-                                if super::desktop_bundle::local_server(ready)
-                                    && ready.trim_end_matches('/') == expected.trim_end_matches('/') {
-                                    desktop_smoke_passed.store(true, Ordering::Release);
-                                    quit_sender.notice();
-                                }
-                            }
+                    Some("helloview-desktop-core-state") => {
+                        // Only the explicit smoke mode uses this read-only diagnostic.
+                        if desktop_smoke {
+                            let state = msg.get_params().and_then(|params| params.get("state"))
+                                .and_then(|value| value.as_str()).unwrap_or("unknown");
+                            let selected = msg.get_params().and_then(|params| params.get("selected"))
+                                .and_then(|value| value.as_str());
+                            let same_server = match (selected, local_server_url.as_deref()) {
+                                (Some(selected), Some(expected)) => super::desktop_bundle::local_server(selected)
+                                    && selected.trim_end_matches('/') == expected.trim_end_matches('/'),
+                                _ => false,
+                            };
+                            // Avoid logging any raw server URL, profile, or IPC key.
+                            let state_label = match state {
+                                "Ready" => "Ready",
+                                "Loading" => "Loading",
+                                "Err" => "Err",
+                                _ => "none",
+                            };
+                            eprintln!("Desktop smoke: Core settings = {state_label}, selected local server matches = {same_server}");
+                            core_settings_ready = state == "Ready" && same_server;
                         }
                     }
                     Some("app-load-error") => {
@@ -650,6 +666,10 @@ impl MainWindow {
                         eprintln!("Unsupported command {}({:?})", unknown, msg.get_params())
                     }
                     None => {}
+                }
+                if desktop_smoke && native_handshake && native_app_ready && core_settings_ready {
+                    desktop_smoke_passed.store(true, Ordering::Release);
+                    quit_sender.notice();
                 }
             } // recv
         }); // thread
