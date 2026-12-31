@@ -187,6 +187,12 @@ public final class TvActivity extends Activity {
             return;
         }
         if (!ready || isDestroyed()) return;
+        if (op.equals("keyboard") && player==null && !background) {
+            ui.requestFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .showSoftInput(ui, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            return;
+        }
         if (op.equals("syncError")) { toast("Sincronizzazione non confermata. Controlla la rete."); return; }
         if (op.equals("home") && player == null) { moveTaskToBack(true); return; }
         if (op.equals("full") && player != null) { player.fullscreen(); return; }
@@ -266,6 +272,12 @@ public final class TvActivity extends Activity {
         }
         if (player != null && player.key(event)) return true;
         if (player==null || player.headerActive()) {
+            // Some WebViews consume the first center key just to leave touch mode.
+            // Route the D-pad once. Leave hardware keyboards' Enter to Android.
+            if (key==KeyEvent.KEYCODE_DPAD_CENTER) {
+                if (down && event.getRepeatCount()==0) control("select");
+                return true;
+            }
             String direction=TvPolicy.direction(key);
             if (direction!=null) {
                 if (down && (event.getRepeatCount()==0 || event.getRepeatCount()%3==0)) control(direction);

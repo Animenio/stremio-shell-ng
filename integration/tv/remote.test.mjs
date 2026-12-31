@@ -26,6 +26,14 @@ test('remote follows the current row and column, including partially scrolled it
     assert.equal(nextTarget(c,[a,b,c,sidebar],'down'),null);
 });
 const code={code:'TEST',link:'https://link.stremio.com/TEST',qrcode:'https://link.stremio.com/qr?code=TEST'};
+test('one Android select message activates the focused control once',()=>{
+    const port={postMessage:()=>{}};
+    const channel=createTvChannel(port);
+    let count=0;
+    channel.activate=()=>count++;
+    port.onmessage({data:'{"op":"select"}'});
+    assert.equal(count,1);
+});
 test('QR display accepts only codes and links from the official service',()=>{
     assert.ok(safeCode(code));
     for(const url of ['http://link.stremio.com/TEST','https://link.stremio.com.example/TEST','javascript:alert(1)','https://example.com@link.stremio.com/TEST']){

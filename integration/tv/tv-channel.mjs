@@ -80,6 +80,7 @@ export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) 
             if (msg.op === 'gone') active.gone(msg.generation??0);
         }
         if (msg.op === 'back' || msg.op === 'background') active?.stopRetry();
+        if (msg.op === 'select') channel.activate?.();
         if (['up','down','left','right'].includes(msg.op)) channel.move?.(msg.op);
         if (msg.op === 'back' || msg.op === 'background' || msg.op === 'foreground' || msg.op === 'header') {
             channel.onControl?.(msg.op);

@@ -104,6 +104,17 @@ export function installRemote(channel) {
         later();
         for(const ms of [600,1950,4800])setTimeout(settle,ms);
     };
+    channel.activate=()=>{
+        const root=scope(),current=document.activeElement;
+        if(!root.contains(current) || !current.matches(selector) || !visible(current)) {
+            select(start(root,candidates(root)));
+            return;
+        }
+        if(current.matches('input:not([type=submit],[type=checkbox],[type=radio]),textarea')){
+            current.focus();
+            channel.post({op:'keyboard'});
+        } else current.click();
+    };
     channel.move=direction=>{
         const root=scope(),current=document.activeElement;
         moved=true;

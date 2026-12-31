@@ -34,6 +34,8 @@ if [[ "$booted" != 1 ]]; then
 fi
 adb shell wm size 1280x720
 adb shell wm density 160
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 1800000
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0

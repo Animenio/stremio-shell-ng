@@ -57,6 +57,7 @@ public final class AndroidTvTest {
         assertTrue("Account form",waitFor("document.querySelector('input[type=password]') && document.querySelector('button[type=submit]')",8));
         assertTrue("Phone button selected",waitFor("document.activeElement?.hasAttribute('data-tv-link')",5));
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue("QR request started by the remote",waitFor("document.querySelector('[data-link-state]:not([data-link-state=idle])')",6));
         assertTrue("Real Stremio QR",waitFor("document.querySelector('[data-link-state=ready] img')?.naturalWidth>40 && document.querySelector('.hv-code')?.innerText.length===4",25));
         Log.i("TVTest","Real QR loaded with the Core; no credentials or codes recorded");
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
@@ -178,6 +179,7 @@ public final class AndroidTvTest {
         Log.i("TVTest",type+" source found");
         assertTrue("Remote focuses VixSrc",waitFor("document.activeElement===("+card+")",10));
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue("OK opened the player route",waitFor("location.hash.startsWith('#/player/')",10));
         assertTrue("TV player route",waitFor("document.querySelector('[data-tv-header]')",30));
         for(int i=0;i<80;i++){
             boolean[] shown={false};
