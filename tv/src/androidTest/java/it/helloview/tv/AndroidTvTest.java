@@ -61,7 +61,17 @@ public final class AndroidTvTest {
         Log.i("TVTest","Real Core, guest, native bridge isolation and D-pad login focus passed");
     }
 
-    @Test public void liveAddonPlaybackAndResume() throws Exception {
+    @Test public void liveEpisode() throws Exception {
+        installAddon();
+        verifyTitle("series","tt0052442","tt0052442:1:1");
+    }
+
+    @Test public void liveMovie() throws Exception {
+        installAddon();
+        verifyTitle("movie","tt0063350","tt0063350");
+    }
+
+    private void installAddon() throws Exception {
         // Never install into an authenticated profile. No API credentials, no fake player events.
         evaluate("""
           (async()=>{
@@ -78,11 +88,10 @@ public final class AndroidTvTest {
         assertTrue("Live manifest unavailable",waitFor("window.manifestOk || window.networkUnavailable",75)
                 && "true".equals(evaluate("window.manifestOk===true")));
         Log.i("TVTest","Addon manifest accepted in disposable guest");
-        verifyTitle("series","tt0052442","tt0052442:1:1");
-        verifyTitle("movie","tt0063350","tt0063350");
     }
 
     private void verifyTitle(String type, String id, String video) throws Exception {
+        Log.i("TVTest","Opening "+type+" details");
         evaluate("location.hash='#/detail/"+type+"/"+id+"/'+encodeURIComponent('"+video+"')");
         play(type,0);
         SystemClock.sleep(9000);
@@ -112,11 +121,13 @@ public final class AndroidTvTest {
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         assertTrue("Return to details",waitFor("!location.hash.startsWith('#/player/') && !document.querySelector('[data-tv-header]')",10));
         SystemClock.sleep(1200);
+        Log.i("TVTest","Returned to details");
     }
 
     private void play(String type,long saved) throws Exception {
         String card="Array.from(document.links).find(a=>a.textContent.includes('VixSrc (IT)') && a.hash.startsWith('#/player/'))";
         assertTrue(type+" addon source unavailable",waitFor(card,45));
+        Log.i("TVTest",type+" source found");
         evaluate("("+card+").click()");
         assertTrue("TV player route",waitFor("document.querySelector('[data-tv-header]')",30));
         for(int i=0;i<80;i++){

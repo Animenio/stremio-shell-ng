@@ -82,17 +82,30 @@ done
 adb uninstall it.helloview.tv
 adb install --no-incremental -t "$1"
 adb install --no-incremental -t "$2"
-adb logcat -c
-adb logcat -b events -c
-adb logcat -s TVTest:I HelloViewTV:I > "$RUNNER_TEMP/live.log" &
-logger=$!
-result=0
-timeout 480 adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log" || result=$?
-kill "$logger" 2>/dev/null || true
-tail -90 "$RUNNER_TEMP/live.log"
-if [[ "$result" != 0 ]]; then
-    tail -20 "$RUNNER_TEMP/tv-avd.log"
-    exit "$result"
-fi
-checkResponsive
-grep -q 'OK (2 tests)' "$RUNNER_TEMP/it.log"
+# Keep each case in its own instrumentation process. A failure on one external
+# source cannot obscure the result of the other one.
+failed=0
+for test in remoteAndWorker liveMovie liveEpisode; do
+    echo "Testing $test"
+    adb logcat -c
+    adb logcat -b events -c
+    adb logcat -s TVTest:I HelloViewTV:E AndroidRuntime:E > "$RUNNER_TEMP/live.log" &
+    logger=$!
+    result=0
+    timeout 240 adb shell am instrument -w -e class "it.helloview.tv.AndroidTvTest#$test" \
+        it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log" || result=$?
+    kill "$logger" 2>/dev/null || true
+    tail -60 "$RUNNER_TEMP/live.log"
+    if [[ "$result" != 0 ]] || ! grep -Eq 'OK \(1 tests?\)' "$RUNNER_TEMP/it.log"; then
+        echo "$test failed (adb exit $result)"
+        failed=1
+        if ! kill -0 "$emu" 2>/dev/null; then
+            echo 'Emulator exited unexpectedly'
+            tail -10 "$RUNNER_TEMP/tv-avd.log"
+            exit 1
+        fi
+        timeout 15 adb get-state
+    fi
+    checkResponsive
+done
+exit "$failed"
