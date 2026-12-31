@@ -109,7 +109,7 @@ public final class AndroidTvTest {
         SystemClock.sleep(1200);
         long paused = position("player",id,video);
         assertTrue(type+" clock advanced",paused>=5000);
-        if ("movie".equals(type)) verifySeek(id,video,paused);
+        verifySeek(id,video,paused);
         back();
         long retained = position("meta_details",id,video);
         Log.i("TVTest",type+" paused at "+paused+" ms, Core retained "+retained+" ms after Back");
@@ -123,19 +123,6 @@ public final class AndroidTvTest {
 
     private void verifySeek(String id,String video,long paused) throws Exception {
         long before=paused;
-        for(int key:new int[]{KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_LEFT,
-                KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_J}){
-            inst.runOnMainSync(()->{
-                WebView web=(WebView)root.getChildAt(2);
-                web.requestFocus();
-                for(int action:new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP})
-                    web.dispatchKeyEvent(new KeyEvent(action,key));
-            });
-            SystemClock.sleep(2100);
-            long after=position("player",id,video);
-            Log.i("TVTest","WebView key "+key+" delta ms "+(after-before));
-            before=after;
-        }
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
         SystemClock.sleep(2100);
         long forward=position("player",id,video);
@@ -143,7 +130,10 @@ public final class AndroidTvTest {
         assertTrue("Right seeks ten seconds",Math.abs(forward-before-10000)<1100);
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
         SystemClock.sleep(2100);
-        assertTrue("Left seeks ten seconds",Math.abs(position("player",id,video)-before)<1100);
+        long backward=position("player",id,video);
+        Log.i("TVTest","Remote backward delta ms "+(backward-forward));
+        assertTrue("Left seeks ten seconds",Math.abs(backward-forward+10000)<1100);
+        assertEquals("Arrows leave controls hidden",0,videoTop());
     }
 
     // Inject only an HTTP failure in the test APK. Neither the video nor

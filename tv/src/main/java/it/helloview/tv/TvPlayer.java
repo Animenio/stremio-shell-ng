@@ -155,7 +155,6 @@ final class TvPlayer {
                     !Double.isFinite(time) || !Double.isFinite(duration) ||
                     duration<=0 || duration>172800 || time<0 || time>duration) return;
             startCheck.observe(kind,time);
-            if (kind.equals("seeked")) diagnostic("Seek acknowledged "+time);
             if (kind.equals("timeupdate") && time>0) primed=true;
             if (TvPolicy.playing(kind,time,startAt)) {
                 if(!started)diagnostic("Confirmed playback: "+kind);
@@ -267,6 +266,18 @@ final class TvPlayer {
         web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_SPACE));
         web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SPACE));
     }
+    private void skip(int key) {
+        if (!ready || suspended || closed || gone || !web.isShown() || !url.equals(web.getUrl())) return;
+        cancelConfirmation();
+        web.requestFocus();
+        activity.remoteStep(this,key==KeyEvent.KEYCODE_DPAD_LEFT ? -10 : 10);
+        // The original player handles an arrow as five seconds. Send two
+        // complete key presses to this WebView only. It owns media bounds.
+        for (int i=0;i<2;++i) {
+            web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key));
+            web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,key));
+        }
+    }
     boolean cancelMode() {
         cancelConfirmation();
         if (providerControls) {providerControls=false;web.clearFocus();web.requestFocus();return true;}
@@ -303,6 +314,10 @@ final class TvPlayer {
             return true;
         }
         if(key==KeyEvent.KEYCODE_DPAD_LEFT || key==KeyEvent.KEYCODE_DPAD_RIGHT){
+            if(started && !providerControls){
+                if(once)skip(key);
+                return true;
+            }
             if(down && event.getRepeatCount()%3==0){
                 if(providerControls)tab(key==KeyEvent.KEYCODE_DPAD_LEFT);
                 else {

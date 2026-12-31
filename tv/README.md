@@ -1,4 +1,4 @@
-# HelloView TV 6.0 · Anteprima 3
+# HelloView TV 6.0 · Anteprima 4
 
 Client autonomo per Android TV e Google TV. L'APK include l'interfaccia di Stremio Web, il Core WebAssembly e l'adattatore per Eugenio VixSrc Addon. Per le pagine compatibili il televisore contatta direttamente Stremio, l'addon e il provider via Internet. Il PC può essere spento. Utilizza solo contenuti che sei autorizzato a riprodurre e incorporare.
 
@@ -25,12 +25,15 @@ La barra video scompare dopo 10 secondi. Premi su per riaprirla. Ogni movimento 
 | Comando | Effetto nel lettore |
 |---|---|
 | OK o Play/Pausa | Avvia o mette in pausa il video. Nella barra OK attiva il comando selezionato. |
+| Destra o sinistra sul video | Avanza o torna indietro di 10 secondi per pressione, anche in pausa. Il lettore si ferma ai limiti del video. |
 | Freccia su o Menu | Mostra la barra e seleziona Play/Pausa. Con sinistra e destra scegli un comando. |
 | Freccia giù dalla barra | Torna subito al video a schermo intero. |
 | Freccia giù dal video | Passa ai controlli accessibili da tastiera del lettore originale. Sinistra e destra si spostano tra quelli disponibili. |
 | Indietro | Esce dai comandi, poi torna alla scheda. |
 
 ## Cosa viene salvato
+
+I salti usano i tasti del lettore originale. HelloView salva solo il tempo effettivo comunicato per il video attivo. Se il lettore invia solo un aggiornamento di posizione, la TV lo associa al salto appena richiesto entro una finestra di quattro secondi. Il funzionamento dipende dalle scorciatoie e dagli eventi disponibili sul sito.
 
 Se il lettore segnala **410 Gone** nella pagina principale o nell'avviso riconosciuto, HelloView prova fino a due volte a riaprire lo stesso video dall'ultimo tempo valido. Una pausa resta in pausa. Se il problema persiste, usa **Ricarica** nella barra superiore oppure torna alla scheda. Il recupero richiede che il provider renda di nuovo disponibile il video.
 
@@ -39,6 +42,8 @@ Il Core gestisce la libreria e la sincronizzazione dell'account. HelloView inolt
 L'accesso alla rete è necessario. Un'interruzione improvvisa, un provider che non invia eventi o una chiusura forzata possono impedire il salvataggio. Il ritorno alla Home del televisore avvia l'uscita dal lettore. Il modo più affidabile di finire una sessione è mettere in pausa e tornare alla scheda prima di spegnere la TV.
 
 ## Sorgenti e test
+
+Il Core su TV evita le quattro richieste automatiche al server desktop locale assente. Le copertine HTTP compatibili vengono richieste via HTTPS allo stesso sito, altrimenti resta il segnaposto disponibile. Le regole di sicurezza della WebView restano attive.
 
 - [Workflow di compilazione](../.github/workflows/helloview-tv.yml) con Java 17, Gradle 8.9, Android SDK 35 e Node 24. Costruisce l'interfaccia dalla [revisione fissata](https://github.com/Stremio/stremio-web/tree/6396c4ca9a843a27a15459abc8bcca665d8f59b8) e usa il codice condiviso da `integration/stremio-web-readonly` e `integration/authorized-embed`.
 - I file `assets/LICENSE.md` e `assets/SOURCE.txt` nell'APK riportano licenza e revisioni. L'APK di distribuzione va firmato al di fuori della CI. Le chiavi di prova del runner sono temporanee.

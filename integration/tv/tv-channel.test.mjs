@@ -8,11 +8,11 @@ const file = new URL('./tv-channel.mjs', import.meta.url);
 const tv = existsSync(file) ? await import(file) : {};
 const origin = 'https://vixsrc.to';
 
-function start() {
+function start(now) {
     assert.equal(typeof tv.createTvChannel, 'function', 'TV channel absent');
     const sent = [], actions = [];
     const port = { postMessage: s => sent.push(JSON.parse(s)) };
-    const channel = tv.createTvChannel(port);
+    const channel = tv.createTvChannel(port,{now});
     const receive = data => port.onmessage({data:JSON.stringify(data)});
     const open = (id = 'first') => {
         const page = channel.page(id, origin + '/tv/12/1/2?lang=it&startAt=364.000', () => 84);
@@ -21,7 +21,8 @@ function start() {
         const session = bindAuthorizedPlayer({
             eventTarget:page,frameWindow:page.contentWindow,origin,videoId:null,
             selectionKey:id, getActiveSelection:()=>id, pinReportedVideoId:true,
-            device:'TV', resumeMs:364000,callbacks:guard({
+            device:'TV', resumeMs:364000,confirmTimeJump:page.confirmTimeJump,
+            onStateChange:state=>page.checkpoint(state),callbacks:guard({
                 pausedChanged:p=>actions.push(['pause',p]),
                 timeChanged:(t,d)=>actions.push([t,d]),seek:t=>actions.push(['seek',t]),
                 ended:()=>actions.push('ended'),
@@ -33,6 +34,38 @@ function start() {
     return {sent,actions,open,receive,channel};
 }
 const tick = {op:'event',id:'first',data:{event:'pause',currentTime:365,duration:1549,video_id:89}};
+
+test('TV rewind accepts only measured provider times for the current remote action',()=>{
+    let ms=100;
+    const {open,receive,actions}=start(()=>ms);
+    const {session}=open();
+    const move={op:'step',id:'first',delta:-10,generation:0};
+    const time=(currentTime,video_id=89)=>receive({...tick,data:{...tick.data,video_id,event:'timeupdate',currentTime}});
+    receive(tick);
+    receive({...move,generation:1});
+    receive({...move,id:'other'});
+    receive({...move,delta:-11});
+    time(355);
+    receive(move);
+    time(355,99);
+    time(0);
+    time(320);
+    assert.equal(session.snapshot().timeMs,365000);
+    time(360);
+    time(355.2);
+    assert.equal(session.snapshot().timeMs,355200);
+    assert.equal(session.snapshot().paused,true);
+    assert.deepEqual(actions.slice(-2),[['seek',355200],[355200,1549000]]);
+    time(345);
+    receive(move);
+    ms+=6000;
+    time(345);
+    assert.equal(session.snapshot().timeMs,355200);
+    receive(move);
+    receive(move);
+    time(335.3);
+    assert.equal(session.snapshot().timeMs,335300);
+});
 
 test('a late TV message cannot overwrite the next episode or reset resume during startup',()=>{
     const {open,receive,actions,sent}=start();

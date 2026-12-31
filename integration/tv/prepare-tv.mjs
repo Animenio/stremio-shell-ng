@@ -17,8 +17,15 @@ function patch(file, ...changes) {
     }
     writeFileSync(path,s);
 }
-for(const name of ['tv-channel.mjs','tv-remote.mjs','tv-login.mjs','TvLink.js','TvBar.js'])
+for(const name of ['tv-channel.mjs','tv-remote.mjs','tv-login.mjs','tv-network.mjs','TvLink.js','TvBar.js'])
     copyFileSync(resolve(here,name),resolve(root,name));
+patch('../webpack.config.js',["worker: '@stremio/stremio-core-web/worker'",
+    "worker: ['./src/tv-network.mjs', '@stremio/stremio-core-web/worker']"]);
+patch('components/Image/Image.tsx',
+    ['const Image = (props: Props) => <ImageContent key={props.src} {...props} />;',
+    `const {artworkUrl} = require('../../tv-network.mjs');
+const Image = (props: Props) => <ImageContent key={props.src} {...props}
+    src={artworkUrl(props.src)} fallbackSrc={artworkUrl(props.fallbackSrc)} />;`]);
 const styles=readFileSync(resolve(here,'tv-layout.css'),'utf8');
 patch('index.js',
     ["lng: 'en-US',","lng: 'it-IT',"]);
@@ -93,7 +100,7 @@ function isolatedPage(shell,url) {
 }
 function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {`],
     ['globalThis.helloViewDirect === true','!!tv'],
-    ["device: 'HelloView Embedded'","device: 'HelloView TV'"],
+    ["device: 'HelloView Embedded'","device: 'HelloView TV', confirmTimeJump: page?.confirmTimeJump"],
     ['onStateChange: next => setState(next)','onStateChange: next => { page?.checkpoint(next); setState(next); }'],
     [/        let exiting = false;[\s\S]*?window.addEventListener\('helloview-exit', exit\);/,''],
     ["            window.removeEventListener('helloview-exit', exit);",''],

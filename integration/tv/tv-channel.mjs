@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // This port exists only in the packaged UI. Provider messages reach it
 // after native origin, main-frame and active WebView checks.
-export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) {
+export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout,now=()=>performance.now()}={}) {
     const post = message => port.postMessage(JSON.stringify(message));
     let active = null;
     const channel = {
         post,
         page(id, url, measure) {
             let handler = null, timer = null, generation = 0, latest = null;
-            let floor = 0, stopped = false;
+            let floor = 0, stopped = false, jump = null;
             const stopRetry = () => {
                 if (timer !== null) cancel(timer);
                 timer = null;
@@ -38,9 +38,30 @@ export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) 
                     latest = state;
                     if (state.completed) stopRetry();
                 },
+                step(delta,version) {
+                    if (version !== generation || stopped || timer !== null || !latest ||
+                        (delta !== 10 && delta !== -10)) return;
+                    const start=latest.timeMs, at=now();
+                    const previous=jump && at<jump.until ? jump.target : start;
+                    const target=Math.max(0,Math.min(latest.durationMs,previous+delta*1000));
+                    jump=target===start ? null : {target,until:at+4000};
+                },
+                confirmTimeJump(time,previous) {
+                    if (!jump || now()>=jump.until || stopped || timer!==null) return false;
+                    // The WebView may deliver both five-second steps, or just
+                    // their combined result. Only the player's own time is saved.
+                    const direction=Math.sign(jump.target-previous);
+                    const distance=(time-previous)*direction;
+                    const remaining=(jump.target-time)*direction;
+                    if (distance<=0 || (distance<3500 && remaining>1500) || remaining < -1500 ||
+                        (remaining>1500 && Math.abs(remaining-5000*Math.round(remaining/5000))>1500)) return false;
+                    if (remaining<=1500) jump=null;
+                    return true;
+                },
                 stopRetry,
                 gone(version) {
                     if (version !== generation || stopped || timer !== null || active !== page) return;
+                    jump=null;
                     if (generation >= 2) {
                         stopRetry();
                         post({op:'exhausted',id});
@@ -63,6 +84,7 @@ export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) 
                     if (version !== generation || stopped || timer !== null) return;
                     // A fresh player can emit zero/seeked before startAt is applied.
                     if (floor && !(Math.round(data?.currentTime*1000)>=floor)) return;
+                    if (data?.event==='seeked') jump=null;
                     const before=latest;
                     handler?.({origin:'https://vixsrc.to',source:id,data:{type:'PLAYER_EVENT',data}});
                     if (floor && latest!==before && latest?.timeMs>=floor && data?.event==='timeupdate') floor=0;
@@ -77,6 +99,7 @@ export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) 
         try { msg = JSON.parse(event.data); } catch { return; }
         if (!msg || typeof msg !== 'object') return;
         if (active && msg.id === active.contentWindow) {
+            if (msg.op === 'step') active.step(msg.delta,msg.generation);
             if (msg.op === 'event') active.signal(msg.data,msg.generation??0);
             if (msg.op === 'gone') active.gone(msg.generation??0);
         }

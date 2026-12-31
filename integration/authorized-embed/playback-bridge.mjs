@@ -9,7 +9,7 @@ const COMPLETION_TOLERANCE_MS = 1000;
 
 export function createPlaybackBridge({
   origin, frameWindow, videoId, device, isActive, callbacks, seekToSeconds, seekBySeconds,
-  pinReportedVideoId = false, resumeMs = 0,
+  pinReportedVideoId = false, resumeMs = 0, confirmTimeJump,
 }) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.origin !== origin || !frameWindow ||
@@ -21,6 +21,7 @@ export function createPlaybackBridge({
         name => typeof callbacks?.[name] === 'function') ||
       (seekToSeconds !== undefined && typeof seekToSeconds !== 'function') ||
       (seekBySeconds !== undefined && typeof seekBySeconds !== 'function') ||
+      (confirmTimeJump !== undefined && typeof confirmTimeJump !== 'function') ||
       (seekToSeconds !== undefined && seekBySeconds !== undefined)) {
     throw new TypeError('Expected an HTTPS origin, bound video, active session guard and player callbacks');
   }
@@ -33,7 +34,7 @@ export function createPlaybackBridge({
 
   function publishTime(time, duration) {
     // Core's normal TimeChanged events must not go backwards.
-    // Wait for explicit seeked telemetry before accepting a backward jump.
+    // Handle confirmed position changes separately in receive().
     if (timeMs !== null && time < timeMs) return false;
     if (time !== timeMs || duration !== durationMs) {
       callbacks.timeChanged(time, duration, device);
@@ -65,7 +66,12 @@ export function createPlaybackBridge({
     // and never carry the ID to another iframe or episode.
     if (reportedVideoId === null) reportedVideoId = d.video_id;
 
-    if (d.event === 'seeked') {
+    // Some TV players only send timeupdate after a hardware key. Match a
+    // host-side action *after* source, identity and time validation. Never
+    // use a requested target as the position or complete a pending API seek.
+    const hardwareJump = d.event === 'timeupdate' && !pendingSeek && timeMs !== null &&
+      duration === durationMs && confirmTimeJump?.(time, timeMs) === true;
+    if (d.event === 'seeked' || hardwareJump) {
       if (!pendingSeek && time === timeMs && duration === durationMs) return false;
       callbacks.seek(time, duration, device);
       // Seek reports the action; TimeChanged also updates the playback position,

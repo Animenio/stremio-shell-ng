@@ -234,6 +234,13 @@ public final class TvActivity extends Activity {
                 .put("generation",sender.generation).put("data",event).toString());
         } catch (JSONException ignored) {}
     }
+    void remoteStep(TvPlayer sender, int delta) {
+        if (sender != player || port == null || background) return;
+        try {
+            port.postMessage(new JSONObject().put("op","step").put("id",sender.id)
+                .put("generation",sender.generation).put("delta",delta).toString());
+        } catch (JSONException ignored) {}
+    }
     void control(String op) {
         if (port != null) port.postMessage("{\"op\":\"" + op + "\"}");
     }
