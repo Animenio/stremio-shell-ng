@@ -17,7 +17,9 @@ if [[ ! -s "$ANDROID_AVD_HOME/hvtv.ini" ]]; then
 fi
 emulator -list-avds | grep -Fx hvtv
 if [[ ! -w /dev/kvm ]]; then sudo chown "$USER" /dev/kvm; fi
-emulator -avd hvtv -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 -memory 3072 -skin 1280x720 > "$RUNNER_TEMP/tv-avd.log" 2>&1 &
+# The hosted machine has no GPU. Avoid the deprecated indirect graphics path
+# and Vulkan when the WebView presents H.264 frames to the emulator.
+emulator -avd hvtv -no-window -no-snapshot -no-boot-anim -no-audio -gpu software -feature -Vulkan -cores 2 -memory 3072 -skin 1280x720 > "$RUNNER_TEMP/tv-avd.log" 2>&1 &
 emu=$!
 trap 'kill "$emu" 2>/dev/null || true' EXIT
 booted=0
@@ -104,7 +106,12 @@ for test in remoteAndWorker liveMovie liveEpisode; do
             tail -10 "$RUNNER_TEMP/tv-avd.log"
             exit 1
         fi
-        timeout 15 adb get-state
+        if ! timeout 15 adb get-state; then
+            tail -15 "$RUNNER_TEMP/tv-avd.log"
+            free -m
+            ps -p "$emu" -o pid,pcpu,rss,state,comm
+            exit 1
+        fi
     fi
     checkResponsive
 done
