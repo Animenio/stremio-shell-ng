@@ -3,7 +3,6 @@ package it.helloview.tv;
 
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.os.SystemClock;
 import android.view.*;
 import android.webkit.*;
 import android.widget.FrameLayout;
@@ -26,6 +25,7 @@ import static it.helloview.tv.TvPolicy.PROVIDER;
 // listener has no access to the application port, account or filesystem.
 final class TvPlayer {
     final String id;
+    final int generation;
     private final TvActivity activity;
     private final FrameLayout root;
     private final WebView web;
@@ -34,10 +34,16 @@ final class TvPlayer {
     private final String url;
     private int top;
     private boolean full, header, pointer, closed, started;
+    private boolean ready, pendingPlay, gone, suspended;
+    private int startStep;
+    private final Runnable advance=this::advanceStart;
     private float x,y;
 
-    TvPlayer(TvActivity owner, FrameLayout container, String token, String source, int offset) {
+    TvPlayer(TvActivity owner, FrameLayout container, String token, String source, int offset,
+            int generation, boolean resume) {
         id=token;
+        this.generation=generation;
+        pendingPlay=resume;
         activity=owner;
         root=container;
         url=source;
@@ -54,7 +60,8 @@ final class TvPlayer {
                 if (closed || view!=web || !main || !PROVIDER.equals(origin.toString()) ||
                         !url.equals(web.getUrl())) return;
                 // Do not reply to the provider, even for malformed messages.
-                event(message.getData());
+                if ("visible410".equals(message.getData())) reportGone();
+                else event(message.getData());
             });
         final String listener = readListener();
         boolean early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
@@ -65,7 +72,16 @@ final class TvPlayer {
                 return !"https".equals(r.getUrl().getScheme());
             }
             @Override public void onPageFinished(WebView v, String loaded) {
-                if (!closed && url.equals(loaded) && !early) v.evaluateJavascript(listener,null);
+                if (closed || gone || !url.equals(loaded)) return;
+                if (!early) v.evaluateJavascript(listener,null);
+                if (!ready) {
+                    ready=true;
+                    if (pendingPlay) web.postDelayed(advance,1100);
+                }
+            }
+            @Override public void onReceivedHttpError(WebView v,WebResourceRequest req,WebResourceResponse res){
+                if (v==web && req.isForMainFrame() && url.equals(req.getUrl().toString()) &&
+                    res.getStatusCode()==410) reportGone();
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError error) {
                 if (req.isForMainFrame() && !closed) activity.toast("Player non disponibile. Premi Indietro per tornare alla scheda.");
@@ -84,7 +100,22 @@ final class TvPlayer {
         resize(offset);
         web.requestFocus();
         web.loadUrl(url);
-        activity.toast("OK riproduce  •  ↑ comandi  •  Menu per il puntatore");
+        if (generation==0) activity.toast("OK riproduce  •  ↑ comandi  •  Menu per il puntatore");
+        else activity.toast("Lettore ricaricato · Ripresa dall’ultima posizione");
+    }
+
+    boolean canRecover(String session,String next,int attempt) {
+        return gone && !closed && !suspended && id.equals(session) &&
+            attempt==generation+1 && TvPolicy.sameVideo(url,next);
+    }
+    boolean isFull(){return full;}
+    boolean headerActive(){return header;}
+    private void reportGone(){
+        if (closed || gone || suspended) return;
+        gone=true;
+        cancelStart();
+        if (generation<2)activity.toast("Errore 410 · Ricarico il lettore");
+        activity.signal(this,null);
     }
 
     private String readListener() {
@@ -101,7 +132,7 @@ final class TvPlayer {
     }
 
     private void event(String message) {
-        if (message==null || message.length()>512) return;
+        if (message==null || message.length()>512 || gone || suspended) return;
         try {
             JSONObject data=new JSONObject(message);
             String kind=data.getString("event");
@@ -114,7 +145,11 @@ final class TvPlayer {
             if (video<1 || video>9007199254740991L || data.getDouble("video_id")!=video ||
                     !Double.isFinite(time) || !Double.isFinite(duration) ||
                     duration<=0 || duration>172800 || time<0 || time>duration) return;
-            if (time>0 || kind.equals("play")) started=true;
+            if (kind.equals("play") || (kind.equals("timeupdate") && time>0)) {
+                started=true;
+                cancelStart();
+            }
+            if (kind.equals("ended")) cancelStart();
             activity.signal(this,new JSONObject().put("event",kind).put("video_id",video)
                     .put("currentTime",time).put("duration",duration));
         } catch (JSONException ignored) {}
@@ -148,20 +183,29 @@ final class TvPlayer {
         cursor.setY(web.getTop()+y-radius);
     }
 
-    // Only physical remote presses are mapped to user input. Seek and
-    // position are always reported by the provider's player.
-    private void click(float px,float py) {
-        long now=SystemClock.uptimeMillis();
-        for(int action:new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-            MotionEvent event=MotionEvent.obtain(now,now,action,px,py,0);
-            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-            web.dispatchTouchEvent(event);
-            event.recycle();
-        }
+    private void cancelStart() {
+        pendingPlay=false;
+        web.removeCallbacks(advance);
+    }
+    // One user intent. On TVs the first activation may only load the poster,
+    // and the next may only reveal controls. Never toggle after a play event.
+    private void advanceStart() {
+        if (closed || suspended || started || gone || !pendingPlay || !ready || header || pointer ||
+                !web.isShown() || !url.equals(web.getUrl())) {cancelStart(); return;}
+        if (startStep>=3) {cancelStart(); return;}
+        startStep++;
+        TvCursor.tap(web,web.getWidth()/2f,web.getHeight()/2f);
+        if (pendingPlay) web.postDelayed(advance,startStep==1?2200:850);
     }
     private void play() {
+        if (gone || suspended || closed) return;
         web.requestFocus();
-        if (!started) click(web.getWidth()/2f,web.getHeight()/2f);
+        if (!started) {
+            if (pendingPlay) return;
+            pendingPlay=true;
+            startStep=0;
+            if(ready) advanceStart();
+        }
         else {
             web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_SPACE));
             web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SPACE));
@@ -188,29 +232,31 @@ final class TvPlayer {
             return true;
         }
         switch (TvPolicy.key(key,true,pointer)) {
-            case TOGGLE_POINTER: if (once) showPointer(!pointer); return true;
+            case TOGGLE_POINTER: if (once) {cancelStart();showPointer(!pointer);} return true;
             case HEADER:
                 if (once) {
+                    cancelStart();
                     if (full) fullscreen();
                     header=true;
                     activity.focusHeader();
                 }
                 return true;
             case CLICK:
-                if (once) { if (pointer) click(x,y); else play(); }
+                if (once) { if (pointer) TvCursor.tap(web,x,y); else play(); }
                 return true;
             case PLAY_PAUSE: if (once) play(); return true;
             default:
                 if (key==KeyEvent.KEYCODE_DPAD_DOWN && !pointer) {
-                    if (once) showPointer(true);
+                    if (once) {cancelStart();showPointer(true);}
                     return true;
                 }
                 return false;
         }
     }
-    void pause() { web.onPause(); }
+    void pause() { suspended=true;cancelStart();web.onPause(); }
     void close() {
         closed=true;
+        cancelStart();
         root.removeView(cursor);
         root.removeView(web);
         web.stopLoading();

@@ -43,6 +43,20 @@ final class TvPolicy {
 
     enum Action { BACK, SELECT, CLICK, PLAY_PAUSE, CANCEL_POINTER, TOGGLE_POINTER, HEADER, SYSTEM }
 
+    static String direction(int key) {
+        switch(key) {
+            case 19: return "up";
+            case 20: return "down";
+            case 21: return "left";
+            case 22: return "right";
+            default: return null;
+        }
+    }
+
+    static boolean sameVideo(String from, String to) {
+        return allowed(from) && allowed(to) && URI.create(from).getRawPath().equals(URI.create(to).getRawPath());
+    }
+
     // Android keycodes are constants. Keep decisions free of the Android runtime for JVM tests.
     static Action key(int key, boolean playing, boolean pointer) {
         switch (key) {

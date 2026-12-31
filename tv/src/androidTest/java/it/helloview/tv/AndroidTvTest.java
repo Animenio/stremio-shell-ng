@@ -55,6 +55,14 @@ public final class AndroidTvTest {
 
     @Test public void remoteAndWorker() throws Exception {
         assertTrue("Account form",waitFor("document.querySelector('input[type=password]') && document.querySelector('button[type=submit]')",8));
+        assertTrue("Phone button selected",waitFor("document.activeElement?.hasAttribute('data-tv-link')",5));
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue("Real Stremio QR",waitFor("document.querySelector('[data-link-state=ready] img')?.naturalWidth>40 && document.querySelector('.hv-code')?.innerText.length===4",25));
+        Log.i("TVTest","Real QR loaded with the Core; no credentials or codes recorded");
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        assertTrue("QR cancelled",waitFor("document.querySelector('[data-link-state=idle]')",6));
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue("Remote can move to email",waitFor("document.activeElement?.type==='email'",6));
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
         assertTrue("Remote can move to password",waitFor("document.activeElement?.type==='password'",6));
         assertEquals("true",evaluate("typeof window.HelloViewEvents==='undefined' && !!window.HelloViewTV"));
@@ -107,7 +115,44 @@ public final class AndroidTvTest {
         long resumed = position("player",id,video);
         Log.i("TVTest",type+" resumed at "+resumed+" ms on the second opening");
         assertTrue(type+" resume point",resumed>=retained-1500 && resumed<=retained+6000);
+        if ("movie".equals(type)) verifyRecovery(id,video,resumed);
         back();
+    }
+
+    // Inject only an HTTP failure in the test APK. Neither the video nor
+    // the progress events are simulated. No URL or QR is logged.
+    private void verifyRecovery(String id,String video,long offset) throws Exception {
+        WebView[] previous={null};
+        inst.runOnMainSync(()->{
+            WebView web=(WebView)root.getChildAt(2);
+            previous[0]=web;
+            android.webkit.WebResourceRequest req=new android.webkit.WebResourceRequest(){
+                public android.net.Uri getUrl(){return android.net.Uri.parse(web.getUrl());}
+                public boolean isForMainFrame(){return true;}
+                public boolean isRedirect(){return false;}
+                public boolean hasGesture(){return false;}
+                public String getMethod(){return "GET";}
+                public java.util.Map<String,String> getRequestHeaders(){return java.util.Collections.emptyMap();}
+            };
+            web.getWebViewClient().onReceivedHttpError(web,req,new android.webkit.WebResourceResponse(
+                "text/html","utf-8",410,"Gone",java.util.Collections.emptyMap(),null));
+        });
+        boolean[] replaced={false};
+        for(int i=0;i<30 && !replaced[0];i++){
+            SystemClock.sleep(300);
+            inst.runOnMainSync(()->{
+                if(root.getChildCount()<4 || root.getChildAt(2)==previous[0])return;
+                String loaded=((WebView)root.getChildAt(2)).getUrl();
+                if(loaded==null)return;
+                String start=android.net.Uri.parse(loaded).getQueryParameter("startAt");
+                replaced[0]=start!=null && Math.abs(Double.parseDouble(start)*1000-offset)<3000;
+            });
+        }
+        assertTrue("410 replaced the original player at the previous time",replaced[0]);
+        assertTrue("Provider progressed after 410 without pressing OK",waitFor(
+            "Number(document.querySelector('[data-tv-header] span')?.innerText.match(/^00:([0-5][0-9]) /)?.[1])>"+(offset/1000+3),35));
+        assertTrue("Core advanced after recovery",position("player",id,video)>offset);
+        Log.i("TVTest","Injected HTTP 410, real provider playback and Core resumed automatically");
     }
 
     private long position(String model, String id, String video) throws Exception {
@@ -128,7 +173,8 @@ public final class AndroidTvTest {
         String card="Array.from(document.links).find(a=>a.textContent.includes('VixSrc (IT)') && a.hash.startsWith('#/player/'))";
         assertTrue(type+" addon source unavailable",waitFor(card,45));
         Log.i("TVTest",type+" source found");
-        evaluate("("+card+").click()");
+        assertTrue("Remote focuses VixSrc",waitFor("document.activeElement===("+card+")",10));
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue("TV player route",waitFor("document.querySelector('[data-tv-header]')",30));
         for(int i=0;i<80;i++){
             boolean[] shown={false};
@@ -141,11 +187,8 @@ public final class AndroidTvTest {
         SystemClock.sleep(6000);
         String elapsed="Number(document.querySelector('[data-tv-header] span')?.innerText.match(/^00:([0-5][0-9]) \\//)?.[1])";
         String positive=elapsed+">="+Math.max(2,(saved-1500)/1000);
-        for(int n=0;n<2;n++) {
-            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-            if(waitFor(positive,8)) break;
-        }
-        assertTrue(type+" no real playback time observed",waitFor(positive,5));
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(type+" no real playback time after one OK",waitFor(positive,24));
         int first=Integer.parseInt(evaluate(elapsed));
         Log.i("TVTest",type+" player initially reported "+first+" s, saved "+saved+" ms");
         if(saved>0) assertTrue(type+" real player resumed",first*1000L>=saved-2500 && first*1000L<=saved+5000);

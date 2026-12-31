@@ -1,8 +1,9 @@
 /* High-contrast focus stays visible over artwork on a TV. */
-#app :focus-visible, #app [data-tv-header] button:focus {
-    outline: 3px solid #a1eaff !important;
-    outline-offset: -3px !important;
-    box-shadow: inset 0 0 0 5px #0e162a !important;
+#app :focus-visible, #app [data-tv-focus]:focus, #app [data-tv-header] button:focus {
+    outline: 4px solid #a1eaff !important;
+    outline-offset: -4px !important;
+    box-shadow: inset 0 0 0 6px #0e162a !important;
+    scroll-margin: 1.4rem;
 }
 #app [data-tv-header] {
     box-sizing: border-box;
@@ -43,6 +44,14 @@
 }
 .hv-tv-help b { font-size: 1.45rem; color: #a1eaff; }
 .hv-tv-help p { margin: 0.9rem 0 0; font-size: 1.1rem; }
+.hv-tv-help [data-tv-link] {
+    width: 100%; color: white; font-weight: 700; font-size: 1.1rem; padding: 1rem 0;
+    background: #5649c7; border-radius: 2rem; margin-top: 1rem; border: 0;
+}
+.hv-qr { display:flex; gap:0.9rem; align-items:center; margin-top:0.9rem; }
+.hv-qr img { width: 9.5rem; height: 9.5rem; padding: 0.4rem; background: white; border-radius: 0.6rem; }
+.hv-qr strong { font-size: 0.95rem; }
+.hv-code { color:#a1eaff; font-weight:700; font-size:2rem; letter-spacing:0.13rem; }
 @media (max-width: 1000px) {
     #app [data-tv-header] { gap: 5px !important; padding: 0 5px !important; }
     #app [data-tv-header] button { padding: 8px !important; font-size: 13px !important; }

@@ -16,7 +16,8 @@ function patch(file, ...changes) {
     }
     writeFileSync(path,s);
 }
-copyFileSync(resolve(here,'tv-channel.mjs'),resolve(root,'tv-channel.mjs'));
+for(const name of ['tv-channel.mjs','tv-remote.mjs','tv-login.mjs','TvLink.js'])
+    copyFileSync(resolve(here,name),resolve(root,name));
 const styles=readFileSync(resolve(here,'tv-layout.css'),'utf8');
 patch('index.js',
     ["lng: 'en-US',","lng: 'it-IT',"]);
@@ -24,12 +25,14 @@ patch('index.html',[/    <script src="\/\/www\.gstatic.*\n    <script async src=
     ['<title>Stremio - Freedom to Stream</title>','<title>HelloView TV</title><style>'+styles+'</style>']);
 patch('common/Platform/device.ts',["const isMobile = ['ios', 'android'].includes(name);","const isMobile = false;"]);
 patch('routes/Intro/Intro.js',
+    ["const Intro = () => {", "const TvLink = require('../../TvLink');\nconst Intro = () => {"],
+    ['emailRef.current.focus();',"(document.querySelector('[data-tv-link]')||emailRef.current).focus();"],
     ["<div className={styles['intro-container']}>", "<div data-tv-intro=\"\" className={styles['intro-container']}>"],
     [/<div className=\{styles\['heading-container'\]\}>[\s\S]*?(?=<div className=\{styles\['content-container'\]\}>)/,
      '<header className="hv-tv-brand"><Image alt="Stremio" src={require("/assets/images/logo.png")} /></header>'],
     ["? queryParams.get('form') : SIGNUP_FORM,","? queryParams.get('form') : LOGIN_FORM,"],
     [/<Button className=\{classnames\(styles\['form-button'\], styles\['facebook-button'\]\)[\s\S]*?onClick=\{loginWithApple\}>[\s\S]*?<\/Button>/,
-     '<div className="hv-tv-help"><b>HelloView TV</b><p>Accedi con il tuo account Stremio per ritrovare gli addon e i titoli in corso.</p><p>Usa le frecce e il tasto OK del telecomando.</p></div>']);
+     '{state.form===LOGIN_FORM && <TvLink core={core} active={routeFocused} />}']);
 // Keep the upstream login, profile and library synchronization, without a desktop shell handshake.
 patch('App/App.js',
     ['i18n.changeLanguage(profile.settings.interfaceLanguage);',
@@ -37,16 +40,21 @@ patch('App/App.js',
     ['}, [profile.settings, i18n, shell]);','}, [profile.auth, profile.settings, i18n, shell]);'],
     ['services.chromecast.start();','// No remote Chromecast SDK in the packaged WebView.'],
     ['const App = () => {',`const {tv} = require('../tv-channel.mjs');
+const {installRemote} = require('../tv-remote.mjs');
+if(tv)installRemote(tv);
 const App = () => {`],
     ["    const locationPath = createPath(location);",`    const locationPath = createPath(location);
     React.useEffect(() => {
         if (!tv) return;
+        tv.focusRoute();
         tv.onControl = op => {
             if (op === 'header') {
                 document.querySelector('[data-tv-header] button')?.focus();
             } else if (op === 'foreground') {
                 if (!tv.leave) window.dispatchEvent(new Event('helloview-resync'));
             } else if (op === 'back' || op === 'background') {
+                if (op === 'background') window.dispatchEvent(new Event('helloview-cancel-link'));
+                if (op === 'back' && !tv.leave && tv.closeOverlay()) return;
                 if (tv.leave) tv.leave().catch(() => tv.post({op:'syncError'}));
                 else if (op === 'back') {
                     if (location.pathname === '/' || location.pathname === '/intro') tv.post({op:'home'});
@@ -59,6 +67,9 @@ const App = () => {`],
     }, [locationPath, goBack]);`],
     ["window.addEventListener('focus', syncWithAPI);","window.addEventListener('helloview-resync', syncWithAPI);"],
     ["window.removeEventListener('focus', syncWithAPI);","window.removeEventListener('helloview-resync', syncWithAPI);"]);
+patch('routes/Details/Streams/Stream.tsx',
+    ["data-last-used={lastUsed ? '' : undefined}",`data-last-used={lastUsed ? '' : undefined}
+            data-tv-source={href?.startsWith('#/player/') && stream.externalUrl?.startsWith('https://vixsrc.to/') ? '' : undefined}`]);
 patch('routes/Details/Streams/useStreamPlay.ts',
     ["import { externalEmbedRoute } from '../../Player/helloview-readonly/demo-selection.mjs';","import { tv } from '../../../tv-channel.mjs';"],
     ['linkedEmbedRoute(stream, videoId, profile.addons) ?? externalEmbedRoute(stream, videoId);',
@@ -74,6 +85,7 @@ function isolatedPage(shell,url) {
 function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {`],
     ['globalThis.helloViewDirect === true','!!tv'],
     ["device: 'HelloView Embedded'","device: 'HelloView TV'"],
+    ['onStateChange: next => setState(next)','onStateChange: next => { page?.checkpoint(next); setState(next); }'],
     [/        let exiting = false;[\s\S]*?window.addEventListener\('helloview-exit', exit\);/,''],
     ["            window.removeEventListener('helloview-exit', exit);",''],
     ['const fixture = identifyLinked(params, decoded, profile.addons) ?? identifyDemo(params, decoded);',
@@ -89,13 +101,37 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {`],
         if (tv) { tv.post({op:'full'}); return; }`],
     ['<header style={{ height: 56','<header data-tv-header="" style={{ height: 56'],
     ['onClick={() => goBack()} style={buttonStyle}',"onClick={() => tv.onControl?.('back')} style={buttonStyle}"],
+    ['Nessun evento ricevuto. Ripresa non disponibile.','OK per avviare · ↑ per ricaricare'],
     ['In attesa del player','OK per avviare']);
 const listener = readFileSync(resolve(here,'../../src/stremio_app/stremio_wevbiew/provider-events.js'),'utf8');
 if (!listener.includes('window.chrome.webview.postMessage({')) throw new Error('Unexpected event format');
 const assets=resolve(root,'../tv-assets');
 mkdirSync(assets,{recursive:true});
 writeFileSync(resolve(assets,'provider-events.js'),listener
-    .replace("    window.addEventListener('message'", "    if(window.__hvEvents)return; window.__hvEvents=true;\n    window.addEventListener('message'")
+    .replace("    window.addEventListener('message'", `    if(window.__hvEvents)return; window.__hvEvents=true;
+    // Some error pages are rendered within an otherwise successful document.
+    // Recognize only the visible 410 notice. Do not send page text to the app.
+    if(typeof document!=='undefined'){
+        const check=()=>{
+            if(location.origin!=='https://vixsrc.to'||!document.body)return;
+            const heading=document.querySelector('h1,h2');
+            if(!heading || !heading.getClientRects().length)return;
+            if(/410 Gone/i.test(heading.innerText) ||
+                (/An Error Occurred/i.test(heading.innerText) && /server returned .?410 Gone/i.test(document.body.innerText.slice(0,320)))){
+                observer.disconnect();
+                window.HelloViewEvents.postMessage('visible410');
+            }
+        };
+        let queued=false;
+        const observer=new MutationObserver(()=>{
+            if(queued)return;
+            queued=true;
+            setTimeout(()=>{queued=false;check();},400);
+        });
+        observer.observe(document,{subtree:true,childList:true});
+        check();
+    }
+    window.addEventListener('message'`)
     .replace('window.chrome.webview.postMessage({','window.HelloViewEvents.postMessage(JSON.stringify({')
     .replace(/(duration:d\.duration\s*})\);/,'$1));'));
 console.log('Android TV source overlay applied.');

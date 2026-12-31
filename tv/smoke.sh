@@ -65,12 +65,10 @@ for attempt in 1 2; do
     done
     adb logcat -d -s HelloViewTV:I AndroidRuntime:E | tail -55
     sleep 2
+    # Keep pairing codes out of screenshots. The instrumented run tests OK separately.
+    adb shell input keyevent KEYCODE_DPAD_LEFT
     adb shell input keyevent KEYCODE_DPAD_DOWN
-    if [[ "$attempt" == 1 ]]; then
-        adb shell input keyevent KEYCODE_DPAD_CENTER
-    else
-        adb shell input keyevent 111 # Dismiss keyboard, if shown.
-    fi
+    adb shell input keyevent 111 # Dismiss keyboard, if shown.
     sleep 3
     adb exec-out screencap -p > "tv-screen-$attempt.png"
     checkResponsive

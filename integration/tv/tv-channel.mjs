@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // This port exists only in the packaged UI. Provider messages reach it
 // after native origin, main-frame and active WebView checks.
-export function createTvChannel(port) {
+export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) {
     const post = message => port.postMessage(JSON.stringify(message));
     let active = null;
     const channel = {
         post,
         page(id, url, measure) {
-            let handler = null;
+            let handler = null, timer = null, generation = 0, latest = null;
+            let floor = 0, stopped = false;
+            const stopRetry = () => {
+                if (timer !== null) cancel(timer);
+                timer = null;
+                stopped = true;
+            };
             const resize = () => post({op:'resize', id, top:measure()});
             const page = {
                 contentWindow:id,
@@ -20,14 +26,44 @@ export function createTvChannel(port) {
                     post({op:'open', id, url, top:measure()});
                 },
                 close() {
+                    stopRetry();
                     handler = null;
                     if (active !== page) return;
                     active = null;
                     globalThis.removeEventListener?.('resize',resize);
                     post({op:'stop', id});
                 },
-                signal(data) {
+                checkpoint(state) {
+                    if (active !== page || stopped || !Number.isSafeInteger(state.timeMs) || state.timeMs < 0) return;
+                    latest = state;
+                    if (state.completed) stopRetry();
+                },
+                stopRetry,
+                gone(version) {
+                    if (version !== generation || stopped || timer !== null || active !== page) return;
+                    if (generation >= 2) {
+                        stopRetry();
+                        post({op:'exhausted',id});
+                        return;
+                    }
+                    timer = later(()=>{
+                        timer = null;
+                        if (stopped || active !== page) return;
+                        const next = new URL(url);
+                        floor = latest?.timeMs ?? Math.round(Number(next.searchParams.get('startAt')) * 1000);
+                        if (floor>0) next.searchParams.set('startAt',(floor/1000).toFixed(3));
+                        else next.searchParams.delete('startAt');
+                        generation++;
+                        post({op:'open',url:next.href,id,top:measure(),generation,
+                            resume:latest !== null && latest.paused !== true && latest.timeMs>0});
+                    },generation===0 ? 1400 : 4000);
+                },
+                signal(data,version) {
+                    if (version !== generation || stopped || timer !== null) return;
+                    // A fresh player can emit zero/seeked before startAt is applied.
+                    if (floor && !(Math.round(data?.currentTime*1000)>=floor)) return;
                     handler?.({origin:'https://vixsrc.to',source:id,data:{type:'PLAYER_EVENT',data}});
+                    if (floor && latest?.timeMs>=floor && data?.event==='timeupdate') floor=0;
                 }
             };
             return page;
@@ -38,7 +74,12 @@ export function createTvChannel(port) {
         let msg;
         try { msg = JSON.parse(event.data); } catch { return; }
         if (!msg || typeof msg !== 'object') return;
-        if (msg.op === 'event' && active && msg.id === active.contentWindow) active.signal(msg.data);
+        if (active && msg.id === active.contentWindow) {
+            if (msg.op === 'event') active.signal(msg.data,msg.generation??0);
+            if (msg.op === 'gone') active.gone(msg.generation??0);
+        }
+        if (msg.op === 'back' || msg.op === 'background') active?.stopRetry();
+        if (['up','down','left','right'].includes(msg.op)) channel.move?.(msg.op);
         if (msg.op === 'back' || msg.op === 'background' || msg.op === 'foreground' || msg.op === 'header') {
             channel.onControl?.(msg.op);
         }

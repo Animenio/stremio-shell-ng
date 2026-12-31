@@ -1,4 +1,4 @@
-# HelloView TV 6.0 · Anteprima 1
+# HelloView TV 6.0 · Anteprima 2
 
 Client autonomo per Android TV e Google TV. L'APK include l'interfaccia di Stremio Web, il Core WebAssembly e l'adattatore per Eugenio VixSrc Addon. Per le pagine compatibili il televisore contatta direttamente Stremio, l'addon e il provider via Internet. Il PC può essere spento. Utilizza solo contenuti che sei autorizzato a riprodurre e incorporare.
 
@@ -11,12 +11,14 @@ Client autonomo per Android TV e Google TV. L'APK include l'interfaccia di Strem
 ## Installazione e primo accesso
 
 1. Scarica l'APK firmato e verifica il suo SHA-256 confrontandolo con il file della stessa anteprima. Usa il normale programma di installazione Android, ad esempio dopo aver copiato il file su una chiavetta USB leggibile dalla TV. Se il televisore impedisce l'installazione, verifica le restrizioni del modello. Mantieni le protezioni di sistema.
-2. Avvia **HelloView TV** dal televisore. Usa email e password nel modulo di accesso Stremio. Seleziona lo stesso profilo del PC. Questa anteprima supporta l'accesso via email. Il collegamento tramite QR e l'accesso social non sono disponibili.
+2. Avvia **HelloView TV**. Se hai già effettuato l'accesso, l'aggiornamento mantiene il profilo. Al primo accesso premi **Mostra QR e codice**. Inquadra il QR con il telefono o apri [link.stremio.com](https://link.stremio.com/) e inserisci il codice della TV. Conferma con lo stesso account del PC. Indietro annulla l'attesa. Se il codice scade, chiedine uno nuovo. Con la freccia sinistra raggiungi il modulo email e password. Puoi usare anche una tastiera Bluetooth associata alla TV o il [telecomando Google TV via Wi-Fi](https://support.google.com/androidtv/answer/6122465?hl=it).
 3. Controlla che **Eugenio VixSrc Addon** sia associato all'account. Se manca, installalo una volta nella normale schermata Addon di Stremio tramite il [manifest](https://helloview.onrender.com/manifest.json), poi riapri HelloView TV.
-4. In **Continua a guardare**, apri un titolo. Se compaiono le sorgenti, scegli **VixSrc (IT)**. Anche se l'addon menziona il browser, la sorgente riconosciuta si apre all'interno di HelloView. Premi OK. Se il triangolo resta visibile, ripeti il comando.
+4. In **Continua a guardare**, apri un titolo. Se compaiono le sorgenti, scegli **VixSrc (IT)**. La sorgente riconosciuta si apre in HelloView. Nel lettore premi OK una sola volta e attendi qualche secondo.
 5. Confronta il contatore in alto con il punto salvato sull'altro dispositivo. Dopo una breve visione metti in pausa, usa Indietro per tornare alla scheda e attendi l'aggiornamento della barra. Sul secondo dispositivo aggiorna la Home e controlla la nuova posizione. Per le serie verifica anche stagione ed episodio.
 
 ## Telecomando
+
+Nelle schermate Stremio usa le frecce per spostare il bordo azzurro e OK per selezionare. Se un controllo resta irraggiungibile, Menu o Play/Pausa attivano un puntatore. Usa le frecce, OK per premere e Indietro per tornare alla navigazione normale.
 
 | Comando | Effetto nel lettore |
 |---|---|
@@ -27,6 +29,8 @@ Client autonomo per Android TV e Google TV. L'APK include l'interfaccia di Strem
 | Indietro | Esce prima da puntatore, schermo intero o barra, poi torna alla scheda. |
 
 ## Cosa viene salvato
+
+Se il lettore segnala **410 Gone** nella pagina principale o nell'avviso riconosciuto, HelloView prova fino a due volte a riaprire lo stesso video dall'ultimo tempo valido. Una pausa resta in pausa. Se il problema persiste, usa **Ricarica** nella barra superiore oppure torna alla scheda. Il recupero richiede che il provider renda di nuovo disponibile il video.
 
 Il Core gestisce la libreria e la sincronizzazione dell'account. HelloView inoltra i tempi inviati dal player, controlla il contesto della sessione e applica il parametro [startAt](https://vixsrc.to/) solo quando l'identificativo del video corrisponde. Per ogni serie il Core conserva il video attivo e la relativa posizione. Aprire un episodio diverso non deve azzerare il precedente prima del primo progresso valido.
 
