@@ -55,9 +55,10 @@ jobs:
         run: |
           python -m pip install Pillow==11.3.0
           python tv/banner.py
-          gradle -p tv --no-daemon assembleRelease assembleDebug
+          gradle -p tv --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest
           cp tv/build/outputs/apk/release/*-unsigned.apk HelloView-TV-unsigned.apk
           cp tv/build/outputs/apk/debug/*-debug.apk emulator.apk
+          cp tv/build/outputs/apk/androidTest/debug/*.apk smoke-test.apk
           sha256sum HelloView-TV-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -66,7 +67,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Boot the bundled Core twice on Android with no PC service
-        run: bash tv/smoke.sh emulator.apk
+        run: bash tv/smoke.sh emulator.apk smoke-test.apk
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -10,6 +10,7 @@ android {
         targetSdk 35
         versionCode 60001
         versionName '6.0-preview.1'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -21,6 +22,8 @@ android {
 }
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
 }
 tasks.register('verifyUi') {
     doLast {

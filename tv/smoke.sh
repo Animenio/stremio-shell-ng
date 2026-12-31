@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Runs only on an empty, ephemeral CI emulator. Never use a personal account.
 set -euo pipefail
-export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+export PATH="$(dirname "$manager"):$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+command -v sdkmanager
+command -v avdmanager
 image="system-images;android-35;google_apis;x86_64"
-sdkmanager --install "$image" > "$RUNNER_TEMP/tv-sdk.log" || { tail "$RUNNER_TEMP/tv-sdk.log"; exit 1; }
-echo no | avdmanager create avd --name hvtv --package "$image"
-sudo setfacl -m "u:$USER:rw" /dev/kvm
+sdkmanager --install "emulator" "$image" > "$RUNNER_TEMP/tv-sdk.log" || { tail "$RUNNER_TEMP/tv-sdk.log"; exit 1; }
+avdmanager create avd --name hvtv --package "$image" <<< no
+if [[ ! -w /dev/kvm ]]; then sudo chown "$USER" /dev/kvm; fi
 emulator -avd hvtv -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 2560 -skin 1280x720 > "$RUNNER_TEMP/tv-avd.log" 2>&1 &
 emu=$!
 trap 'kill "$emu" 2>/dev/null || true' EXIT
@@ -18,7 +21,11 @@ adb shell wm density 160
 adb shell settings put system accelerometer_rotation 0
 adb shell input keyevent 82
 adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
-adb install "$1"
+# The CI debug certificate is disposable. Sign an exact copy of the release
+# output for two cold starts; instrumentation runs separately on the debug app.
+signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+"$signer" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out smoke-release.apk HelloView-TV-unsigned.apk
+adb install smoke-release.apk
 for attempt in 1 2; do
     adb logcat -c
     adb shell am start -W -n it.helloview.tv/.TvActivity
@@ -30,8 +37,15 @@ for attempt in 1 2; do
     adb shell input keyevent KEYCODE_DPAD_DOWN
     sleep 3
     adb exec-out screencap -p > "tv-screen-$attempt.png"
-    adb logcat -d -s HelloViewTV:I | grep -q 'Core ready'
+    adb logcat -d -s HelloViewTV:I > "$RUNNER_TEMP/startup.log"
+    grep -q 'Core ready' "$RUNNER_TEMP/startup.log"
     adb shell pidof it.helloview.tv
     adb shell am force-stop it.helloview.tv
     echo "Cold launch $attempt passed with real Stremio Core"
 done
+adb install -r -t "$1"
+adb install -t "$2"
+adb logcat -c
+adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log"
+adb logcat -d -s TVTest:I HelloViewTV:I AndroidRuntime:E | tail -50
+grep -q 'OK (2 tests)' "$RUNNER_TEMP/it.log"

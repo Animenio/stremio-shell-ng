@@ -116,7 +116,17 @@ public final class TvActivity extends Activity {
                 return false;
             }
             @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
-            @Override public boolean onConsoleMessage(ConsoleMessage message) { return true; }
+            @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                // Never log application values, credentials, content URLs or page text.
+                if (message.messageLevel()==ConsoleMessage.MessageLevel.ERROR) {
+                    String s=message.message();
+                    if (s.contains("Content Security Policy")) Log.w(TAG,"Policy denied a resource");
+                    else if (s.contains("WebAssembly")) Log.w(TAG,"WebAssembly unavailable");
+                    else if (s.contains("TypeError")) Log.w(TAG,"Script type error");
+                    else if (s.contains("SyntaxError")) Log.w(TAG,"Script syntax error");
+                }
+                return true;
+            }
         });
         web.setDownloadListener((url,ua,content,mime,size)->{});
     }
