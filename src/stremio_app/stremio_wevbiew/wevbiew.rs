@@ -1,3 +1,4 @@
+use super::provider;
 use crate::stremio_app::constants::{safe_url, SERVER_IPC_KEY};
 use crate::stremio_app::ipc;
 use native_windows_gui::{self as nwg, PartialUi};
@@ -30,6 +31,7 @@ const VK_F: u32 = b'F' as u32;
 
 #[derive(Default)]
 pub struct WebView {
+    page: Rc<RefCell<provider::Slot>>,
     endpoint: Rc<RefCell<Option<String>>>,
     desktop_profile: Option<PathBuf>,
     desktop_smoke: bool,
@@ -51,6 +53,7 @@ impl WebView {
     }
 
     pub fn revoke_desktop_origin(&self) {
+        self.page.borrow_mut().stop();
         if self.desktop_profile.is_some() {
             *self.endpoint.borrow_mut() = None;
         }
@@ -106,6 +109,7 @@ impl WebView {
 
     pub fn fit_to_window(&self, hwnd: Option<HWND>) {
         if let Some(hwnd) = hwnd {
+            self.page.borrow().fit(hwnd);
             unsafe {
                 let mut rect = mem::zeroed();
                 GetClientRect(hwnd, &mut rect);
@@ -152,6 +156,12 @@ impl PartialUi for WebView {
         let webview_flags = "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
         let desktop_mode = data.desktop_profile.is_some();
         let desktop_smoke = data.desktop_smoke;
+        let isolated_folder = data
+            .desktop_profile
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(|base| base.join("IsolatedPlayer"));
+        let page = data.page.clone();
         let builder = webview2::EnvironmentBuilder::new();
         let builder = if let Some(profile) = &data.desktop_profile {
             // Use an isolated profile, retaining WebView2 security defaults.
@@ -211,7 +221,9 @@ impl PartialUi for WebView {
                     })?;
 
                     let navigation_endpoint = endpoint.clone();
+                    let clear_page = page.clone();
                     webview.add_navigation_starting(move |_webview, event| {
+                        clear_page.borrow_mut().stop();
                         let uri = event.get_uri()?;
                         if !same_origin(&trusted_origin(&navigation_endpoint), &uri) {
                             event.put_cancel(true)?;
@@ -242,13 +254,19 @@ impl PartialUi for WebView {
 
                     let navigation_tx = tx_web.clone();
                     let message_endpoint = endpoint.clone();
-                        webview.add_web_message_received(move |_w, msg| {
+                        webview.add_web_message_received(move |host, msg| {
                             let source = msg.get_source()?;
                             if !same_origin(&trusted_origin(&message_endpoint), &source) {
                                 eprintln!("Ignored web message from an untrusted origin");
                                 return Ok(());
                             }
                             let msg = msg.try_get_web_message_as_string()?;
+                            if let Some(payload) = msg.strip_prefix("hv5-page:") {
+                                if let Some(folder) = isolated_folder.as_ref().filter(|_| !desktop_smoke) {
+                                    return provider::command(&page, hwnd, folder, payload, host.clone());
+                                }
+                                return Ok(());
+                            }
                             tx_web.send(msg).ok();
                             Ok(())
                         }).expect("Cannot add web message received");
@@ -270,6 +288,9 @@ impl PartialUi for WebView {
                         webview.add_content_loading(move |wv, _| {
                             if desktop_mode && !same_origin(&trusted_origin(&content_endpoint), &wv.get_source()?) {
                                 return Ok(());
+                            }
+                            if desktop_mode && !desktop_smoke {
+                                wv.execute_script("window.helloViewDirect=true", |_| Ok(()))?;
                             }
                             if desktop_smoke {
                                 wv.execute_script(include_str!("settings-probe.js"), |_| Ok(()))?;

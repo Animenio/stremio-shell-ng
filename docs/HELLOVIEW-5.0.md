@@ -13,12 +13,14 @@ Usa solo contenuti che sei autorizzato a vedere e incorporare.
 4. Accedi nell'interfaccia originale di Stremio. In Addon verifica la presenza di
    **Eugenio VixSrc Addon**. Se manca, installalo una volta tramite il manifest
    `https://helloview.onrender.com/manifest.json` nella normale schermata Addon.
-5. Apri un titolo o un episodio e scegli **VixSrc (IT)**. Usa i comandi del player
+5. Apri un titolo o un episodio e scegli **VixSrc (IT)**. Anche se l'addon
+   indica «Riproduci nel browser», il player si apre dentro HelloView.
+   Premi Play e controlla che il contatore in alto avanzi. Usa i comandi del player
    e **Indietro** per tornare alla scheda. Precedente e Successivo aprono le sorgenti
    dell'episodio adiacente quando i metadati lo consentono.
 
-Per chiudere il processo scegli **Quit** nell'area di notifica. La X nasconde
-la finestra. Il profilo del fork risiede in `%LOCALAPPDATA%\HelloViewDesktop`.
+Se la X nasconde la finestra, per chiudere il processo scegli **Quit** nell'area
+di notifica. Il profilo del fork risiede in `%LOCALAPPDATA%\HelloViewDesktop`.
 Il server dell'interfaccia richiede la porta locale 11479 libera. In caso di errore
 controlla che non sia già aperta un'altra copia. Conserva lo ZIP originale e
 verifica SHA256SUMS.txt prima di avviare i file.
@@ -49,8 +51,8 @@ fullscreen di WebView2. Il fork non impone salti di 10 o 30 secondi.
 
 Il Core conserva l'ultimo video e l'offset del titolo. Non esiste un archivio
 separato per ogni episodio. In caso di arresto improvviso si possono perdere
-gli ultimi aggiornamenti. Riproduzione, eventi del provider, ripresa e sincronizzazione
-su account personale richiedono verifica. L'aggiornamento automatico ufficiale
+gli ultimi aggiornamenti. La sincronizzazione su più dispositivi richiede
+una verifica separata. L'aggiornamento automatico ufficiale
 è disattivato. Non vengono registrati protocolli o associazioni di file.
 
 ## Note tecniche per la versione 5.0
@@ -61,6 +63,15 @@ richiede il listener UI attivo nello stesso processo, l'origine esatta e una
 connessione loopback. Il test di avvio richiede sia la lettura del documento
 WebView2 sia lo stato Ready del worker WASM sul server indicato dalla shell.
 Non modifica l'endpoint, il parse JSON o le impostazioni del Core.
+
+Nel client desktop la pagina originale dell'addon si apre in un controllo
+WebView2 dedicato con profilo `IsolatedPlayer`, separato dalla sessione
+Stremio. Il provider rifiutava il riquadro HTML con sandbox. Le protezioni
+del browser restano attive. La pagina non riceve le API della shell.
+Un ascoltatore in sola lettura accetta gli eventi `PLAYER_EVENT` della pagina
+o del suo riquadro diretto della stessa origine. Alcune risposte usano cifre
+in formato testo per `video_id`. Il client convalida l'identificativo, i tempi
+e la sessione prima di inoltrare i dati al modello Player.
 
 Il bridge inoltra millisecondi a TimeChanged e Seek. PausedChanged, Ended e
 Unload lasciano a Stremio il salvataggio, lo stato visto e la sincronizzazione.

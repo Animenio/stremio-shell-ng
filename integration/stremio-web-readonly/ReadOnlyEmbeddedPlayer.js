@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // This source overlay uses the upstream Player model, with the separate
 // existing-addon link path described in linked-selection.mjs. No credential
-// transfer, provider-side scripting, stream extraction or direct account API.
+// transfer, stream extraction or direct account API.
 const React = require('react');
 const { useParams, useNavigate } = require('react-router');
 const { useGoBack } = require('stremio-router');
@@ -22,6 +22,39 @@ function clock(ms) {
     return parts.map(part => String(part).padStart(2, '0')).join(':');
 }
 
+// The shell binds each provider signal to one isolated WebView2 controller.
+// No synthetic window events and no messages sent to the provider.
+function isolatedPage(shell, url) {
+    const id = crypto.randomUUID();
+    const post = data => window.chrome.webview.postMessage('hv5-page:' + JSON.stringify({id, ...data}));
+    const top = () => Math.round(56 * window.devicePixelRatio);
+    const resize = () => post({ op:'resize', top:top() });
+    let receiver;
+    const forward = signal => {
+        if (signal?.source === id) receiver?.(signal);
+    };
+    return {
+        contentWindow: id,
+        addEventListener(type, receive) {
+            if (type !== 'message') return;
+            receiver = receive;
+            shell.on('helloview-provider', forward);
+        },
+        removeEventListener() {
+            receiver = null;
+            shell.off('helloview-provider', forward);
+        },
+        open() {
+            post({ op:'open', url, top:top() });
+            window.addEventListener('resize',resize);
+        },
+        close() {
+            window.removeEventListener('resize',resize);
+            post({op:'stop'});
+        },
+    };
+}
+
 function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
     const frameRef = React.useRef(null);
     const liveSelectionRef = React.useRef(null);
@@ -31,12 +64,15 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
         ? linkedFrameUrl(fixture, player.libraryItem, player.selected.stream)
         : demoFrameUrl(fixture, player.libraryItem, player.selected.stream));
     const { transport } = useCore();
+    const { shell } = usePlatform();
+    const isolated = fixture.kind === 'linked' && globalThis.helloViewDirect === true;
     React.useLayoutEffect(() => {
-        const frame = frameRef.current;
+        const page = isolated ? isolatedPage(shell, frameSource) : null;
+        const frame = page || frameRef.current;
         if (!frame?.contentWindow) { setError(true); return undefined; }
         liveSelectionRef.current = activeKey;
         const session = bindAuthorizedPlayer({
-            eventTarget: window,
+            eventTarget: page || window,
             frameWindow: frame.contentWindow,
             origin: fixture.origin || ORIGIN,
             pinReportedVideoId: fixture.pinReportedVideoId === true,
@@ -49,12 +85,13 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
             onStateChange: next => setState(next)
         });
         // Listener is installed before navigation. Native child controls only.
-        // No postMessage commands, no injected script, no stream manipulation.
+        // Only the provider's own playback events may change the saved offset.
         const stop = () => {
             if (liveSelectionRef.current === null) return;
             liveSelectionRef.current = null;
             session.dispose();
-            frame.src = 'about:blank';
+            if (page) page.close();
+            else frame.src = 'about:blank';
         };
         const exit = event => {
             event.preventDefault();
@@ -67,7 +104,8 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
         };
         window.addEventListener('helloview-exit', exit);
         window.addEventListener('pagehide', stop);
-        frame.src = frameSource;
+        if (page) page.open();
+        else frame.src = frameSource;
         const timer = window.setTimeout(() => {
             if (session.snapshot().timeMs === null) setError(true);
         }, 30000);
@@ -78,7 +116,7 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
             window.clearTimeout(timer);
         };
         // One frame and a stable upstream callback set per mounted fixture.
-    }, [fixture.key, callbacks, frameSource, activeKey, transport]);
+    }, [fixture.key, callbacks, frameSource, activeKey, transport, isolated, shell.on, shell.off]);
     const received = state?.timeMs != null;
     return (
         <>
@@ -86,14 +124,14 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
                 {received ? clock(state.timeMs) + ' / ' + clock(state.durationMs) + '  (−' + clock(state.durationMs - state.timeMs) + ')' :
                     error ? 'Nessun evento ricevuto. Ripresa non disponibile.' : 'In attesa del player'}
             </span>
-            <iframe ref={frameRef} title="Player incorporato HelloView"
+            {!isolated && <iframe ref={frameRef} title="Player incorporato HelloView"
                 sandbox="allow-scripts allow-same-origin"
                 onLoad={() => frameRef.current?.focus()}
                 onError={() => setError(true)}
                 allow="fullscreen; autoplay" allowFullScreen
                 referrerPolicy={fixture.kind === 'linked' ? 'origin' : 'no-referrer'}
                 style={{ position: 'absolute', inset: '56px 0 0', width: '100%', height: 'calc(100% - 56px)', border: 0 }}
-            />
+            />}
         </>
     );
 }
