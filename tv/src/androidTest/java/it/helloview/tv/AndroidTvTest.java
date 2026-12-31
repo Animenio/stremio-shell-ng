@@ -177,6 +177,7 @@ public final class AndroidTvTest {
         String card="Array.from(document.links).find(a=>a.textContent.includes('VixSrc (IT)') && a.hash.startsWith('#/player/'))";
         assertTrue(type+" addon source unavailable",waitFor(card,45));
         Log.i("TVTest",type+" source found");
+        assertTrue("Details metadata loaded",waitFor("document.querySelector('[data-tv-actions]')",30));
         if(!waitFor("document.activeElement===("+card+")",10)){
             Log.i("TVTest","Focus diagnostic "+evaluate("[document.activeElement?.tagName,"+
                 "document.querySelectorAll('a[data-tv-source]').length,"+
@@ -190,7 +191,11 @@ public final class AndroidTvTest {
             assertTrue("Jump directly back to source",waitFor("document.activeElement===("+card+")",5));
         }
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertTrue("OK opened the player route",waitFor("location.hash.startsWith('#/player/')",10));
+        if(!waitFor("location.hash.startsWith('#/player/')",10)){
+            Log.i("TVTest","After select "+evaluate("[document.activeElement?.tagName,"+
+                "document.activeElement?.hasAttribute('data-tv-source'),document.querySelectorAll('.modal-container').length]"));
+            fail("OK opened the player route");
+        }
         assertTrue("TV player route",waitFor("document.querySelector('[data-tv-header]')",30));
         for(int i=0;i<80;i++){
             boolean[] shown={false};
@@ -215,7 +220,7 @@ public final class AndroidTvTest {
             assertEquals("Down returns to full video",0,videoTop());
             Log.i("TVTest","10s auto-hide, Up, Right, Down and focus jumps passed");
         }
-        String elapsed="Number(document.querySelector('[data-tv-header] span')?.innerText.match(/^00:([0-5][0-9]) \\//)?.[1])";
+        String elapsed="Number(document.querySelector('[data-tv-header] .hv-counter')?.innerText.match(/^00:([0-5][0-9]) \\//)?.[1])";
         String positive=elapsed+">="+Math.max(2,(saved-1500)/1000);
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(type+" no real playback time after one OK",waitFor(positive,24));

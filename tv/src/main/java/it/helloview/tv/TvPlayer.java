@@ -81,6 +81,7 @@ final class TvPlayer {
                 if (closed || gone || !url.equals(loaded)) return;
                 if (!early) v.evaluateJavascript(listener,null);
                 if (!ready) {
+                    diagnostic("Provider page ready");
                     ready=true;
                     // Page load is earlier than the provider's interactive poster.
                     // Give its supported autoplay option time to start first.
@@ -111,7 +112,7 @@ final class TvPlayer {
     boolean isFull(){return full;}
     boolean requestedStart(){return playAfterRecovery;}
     private void diagnostic(String message){
-        if(generation>0 && (activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
+        if((activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
             android.util.Log.i("TVTest",message);
     }
     boolean headerActive(){return header;}
@@ -249,6 +250,7 @@ final class TvPlayer {
         if (pendingPlay) web.postDelayed(advance,startStep==3 && generation==1 ? 4200 : startStep==1?3600:2200);
     }
     private void play() {
+        diagnostic("User play command");
         if (suspended || closed) return;
         if (gone) {playAfterRecovery=true; return;}
         web.requestFocus();

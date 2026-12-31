@@ -73,6 +73,19 @@ function select(el){
 export function installRemote(channel) {
     let path='', changed=0, moved=false, previousRoot, last=null;
     const remembered=new WeakMap(),panelSelection=new WeakMap();
+    function currentControl(root){
+        const el=document.activeElement;
+        if(root.contains(el) && el.matches(selector) && visible(el))return el;
+        // Details can replace the selected DOM node when the next addon
+        // finishes loading. Follow only an exact match in the active view.
+        const prior=remembered.get(root);
+        if(prior?.matches('a[data-tv-source]') && !prior.isConnected){
+            const replacement=Array.from(root.querySelectorAll('a[data-tv-source]'))
+                .find(a=>a.href===prior.href && visible(a));
+            if(replacement){select(replacement);return replacement;}
+        }
+        return el;
+    }
     function mark(el) {
         if(last!==el)last?.removeAttribute('data-tv-focus');
         last=el;
@@ -125,8 +138,8 @@ export function installRemote(channel) {
     }
     let timer;
     function later(){
-        clearTimeout(timer);
-        timer=setTimeout(settle,110);
+        if(timer)return;
+        timer=setTimeout(()=>{timer=null;settle();},75);
     }
     new MutationObserver(later).observe(document.getElementById('app'),{childList:true,subtree:true});
     addEventListener('hashchange',later);
@@ -136,7 +149,7 @@ export function installRemote(channel) {
         for(const ms of [600,1950,4800])setTimeout(settle,ms);
     };
     channel.activate=()=>{
-        const root=scope(),current=document.activeElement;
+        const root=scope(),current=currentControl(root);
         moved=true;
         if(!root.contains(current) || !current.matches(selector) || !visible(current)) {
             select(start(root,candidates(root)));
@@ -148,7 +161,7 @@ export function installRemote(channel) {
         } else current.click();
     };
     channel.move=direction=>{
-        const root=scope(),current=document.activeElement;
+        const root=scope(),current=currentControl(root);
         moved=true;
         const options=candidates(root);
         if(root.matches?.('[data-tv-header]')){
