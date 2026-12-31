@@ -2,8 +2,10 @@
 const { readFileSync, writeFileSync } = require('fs');
 
 function getGitVersion() {
-    const { execSync } = require('child_process');
-    let ver = execSync('git describe --tags --abbrev=0').toString().match(/^v(?<version>\d+\.\d+.\d+)/);
+    const { execFileSync } = require('child_process');
+    // The fork's helloview-* tags version the package separately from Cargo.
+    const tag = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*.[0-9]*.[0-9]*']);
+    const ver = tag.toString().match(/^v(?<version>\d+\.\d+\.\d+)/);
     if (ver === null || typeof ver.groups !== "object" || typeof ver.groups.version !== "string") return null;
     return ver.groups.version;
 }
