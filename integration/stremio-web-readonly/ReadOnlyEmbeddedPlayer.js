@@ -90,7 +90,8 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
                 sandbox="allow-scripts allow-same-origin"
                 onLoad={() => frameRef.current?.focus()}
                 onError={() => setError(true)}
-                allow="fullscreen; autoplay" allowFullScreen referrerPolicy="no-referrer"
+                allow="fullscreen; autoplay" allowFullScreen
+                referrerPolicy={fixture.kind === 'linked' ? 'origin' : 'no-referrer'}
                 style={{ position: 'absolute', inset: '56px 0 0', width: '100%', height: 'calc(100% - 56px)', border: 0 }}
             />
         </>

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkedEmbedRoute, LINK_ADDON_ID, LINK_MANIFEST } from '../stremio-web-readonly/linked-selection.mjs';
+import { linkedEmbedRoute, linkedFrameUrl, LINK_ADDON_ID, LINK_MANIFEST } from '../stremio-web-readonly/linked-selection.mjs';
 
 const load = createRequire(resolve('package.json'));
 const ts = load('typescript');
@@ -38,6 +38,23 @@ function select(stream:object,playerType:string|null=null) {
     return result;
 }
 const externalUrl = 'https://vixsrc.to/movie/603?lang=it';
+test('the rendered provider frame sends only the application origin and keeps containment',()=>{
+    const component = readFileSync('src/routes/Player/ReadOnlyEmbeddedPlayer.js','utf8');
+    const code = ts.transpileModule(component, {fileName:'player.jsx',compilerOptions:{
+        jsx:ts.JsxEmit.React, target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.CommonJS,
+    }}).outputText;
+    const contexts = {...modules, react:{...React,useLayoutEffect:React.useEffect},
+        './helloview-readonly/linked-selection.mjs':{linkedFrameUrl}};
+    const Frame = new Function('require','module',code+'\nreturn EmbeddedFrame;')(
+        (name:string)=>contexts[name] ?? {}, {});
+    const html = renderToStaticMarkup(React.createElement(Frame, {
+        fixture:{kind:'linked',externalUrl,id:'tt0133093',videoId:'tt0133093'},
+        player:{selected:{stream:{externalUrl}}},
+    }));
+    assert.match(html, /<iframe[^>]+referrerpolicy="origin"/i);
+    assert.match(html, /sandbox="allow-scripts allow-same-origin"/);
+    assert.doesNotMatch(html, /allow-popups|allow-top-navigation/);
+});
 const player = '#/player/'+['encoded',LINK_MANIFEST,'https://metadata.example/manifest.json',
     'movie','tt0133093','tt0133093'].map(encodeURIComponent).join('/');
 test('the installed external source uses the internal route even with an external player preference',()=>{

@@ -38,7 +38,8 @@
             report(++step);
             anchor.click();
             const frame = await wait(() => document.querySelector('iframe[title="Player incorporato HelloView"]'));
-            if (frame.src !== stream.externalUrl || !frame.sandbox.contains('allow-scripts') ||
+            if (frame.src !== stream.externalUrl || frame.referrerPolicy !== 'origin' ||
+                !frame.sandbox.contains('allow-scripts') ||
                 frame.sandbox.contains('allow-popups')) throw new Error('frame');
             report(++step);
             await wait(() => document.activeElement === frame);
