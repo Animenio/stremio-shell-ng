@@ -39,6 +39,8 @@ final class TvPlayer {
     private boolean ready, pendingPlay, gone, suspended, playAfterRecovery;
     private int startStep;
     private final Runnable advance=this::advanceStart;
+    private final TvPolicy.StartCheck startCheck=new TvPolicy.StartCheck();
+    private final Runnable confirm=this::confirmStart;
     private float x,y;
 
     TvPlayer(TvActivity owner, FrameLayout container, String token, String source, int offset,
@@ -125,6 +127,7 @@ final class TvPlayer {
     private void reportGone(){recover(false);}
     private void recover(boolean stalled){
         if (closed || gone || suspended) return;
+        cancelConfirmation();
         gone=true;
         playAfterRecovery=pendingPlay;
         cancelStart();
@@ -159,9 +162,14 @@ final class TvPlayer {
             if (video<1 || video>9007199254740991L || data.getDouble("video_id")!=video ||
                     !Double.isFinite(time) || !Double.isFinite(duration) ||
                     duration<=0 || duration>172800 || time<0 || time>duration) return;
+            startCheck.observe(kind,time);
             if (kind.equals("timeupdate") && time>0) primed=true;
             if (TvPolicy.playing(kind,time,startAt)) {
                 if(!started)diagnostic("Confirmed playback: "+kind);
+                if (!started && pendingPlay) {
+                    startCheck.arm(Math.max(time,startAt));
+                    web.postDelayed(confirm,4900);
+                }
                 started=true;
                 cancelStart();
             }
@@ -203,6 +211,16 @@ final class TvPlayer {
         pendingPlay=false;
         web.removeCallbacks(advance);
     }
+    private void cancelConfirmation(){
+        web.removeCallbacks(confirm);
+        startCheck.cancel();
+    }
+    private void confirmStart(){
+        if(!startCheck.needsPlay() || suspended || closed || gone || header || pointer ||
+            !web.isShown() || !url.equals(web.getUrl())) return;
+        web.requestFocus();
+        togglePlayback();
+    }
     // One user intent. On TVs the first activation may only load the poster,
     // and the next may only reveal controls. Never toggle after a play event.
     private void advanceStart() {
@@ -217,7 +235,7 @@ final class TvPlayer {
         diagnostic(primed ? "Start on preloaded player" : "Start on poster");
         if (primed && startStep==1) togglePlayback();
         else TvCursor.tap(web,web.getWidth()/2f,web.getHeight()/2f);
-        if (pendingPlay) web.postDelayed(advance,startStep==3 && generation==1 ? 4200 : startStep==1?2200:850);
+        if (pendingPlay) web.postDelayed(advance,startStep==3 && generation==1 ? 4200 : startStep==1?3600:2200);
     }
     private void play() {
         if (suspended || closed) return;
@@ -236,6 +254,7 @@ final class TvPlayer {
         web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SPACE));
     }
     boolean cancelMode() {
+        cancelConfirmation();
         if (pointer) { showPointer(false); return true; }
         if (full) { fullscreen(); return true; }
         if (header) { header=false; web.requestFocus(); return true; }
@@ -245,6 +264,9 @@ final class TvPlayer {
         int key=event.getKeyCode();
         boolean down=event.getAction()==KeyEvent.ACTION_DOWN;
         boolean once=down && event.getRepeatCount()==0;
+        if (once && (TvPolicy.direction(key)!=null || key==KeyEvent.KEYCODE_DPAD_CENTER ||
+            key==KeyEvent.KEYCODE_ENTER || key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+            key==KeyEvent.KEYCODE_MENU)) cancelConfirmation();
         if (header) {
             if (key!=KeyEvent.KEYCODE_DPAD_DOWN) return false;
             if (down) cancelMode();
@@ -277,9 +299,10 @@ final class TvPlayer {
                 return false;
         }
     }
-    void pause() { suspended=true;cancelStart();web.onPause(); }
+    void pause() { suspended=true;cancelConfirmation();cancelStart();web.onPause(); }
     void close() {
         closed=true;
+        cancelConfirmation();
         cancelStart();
         root.removeView(cursor);
         root.removeView(web);

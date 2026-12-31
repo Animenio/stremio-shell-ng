@@ -202,6 +202,6 @@ public final class AndroidTvTest {
         int first=Integer.parseInt(evaluate(elapsed));
         Log.i("TVTest",type+" player initially reported "+first+" s, saved "+saved+" ms");
         if(saved>0) assertTrue(type+" real player resumed",first*1000L>=saved-2500 && first*1000L<=saved+5000);
-        assertTrue(type+" player time must increase",waitFor(elapsed+">"+first,10));
+        assertTrue(type+" player must keep moving beyond the initial frame",waitFor(elapsed+">="+(first+4),18));
     }
 }

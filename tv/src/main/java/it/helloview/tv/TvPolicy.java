@@ -62,6 +62,24 @@ final class TvPolicy {
         return "play".equals(kind) || ("timeupdate".equals(kind) && time>startAt+0.25);
     }
 
+    // A cold Sony WebView can display just one frame, then stop after the
+    // initial gesture. Allow one follow-up only for that startup window.
+    static final class StartCheck {
+        private boolean armed;
+        private double first;
+        void arm(double time){ first=time; armed=true; }
+        void cancel(){ armed=false; }
+        void observe(String kind, double time){
+            if ("ended".equals(kind) || time>first+1.25 ||
+                ("seeked".equals(kind) && Math.abs(time-first)>1.25)) cancel();
+        }
+        boolean needsPlay(){
+            boolean result=armed;
+            cancel();
+            return result;
+        }
+    }
+
     // Android keycodes are constants. Keep decisions free of the Android runtime for JVM tests.
     static Action key(int key, boolean playing, boolean pointer) {
         switch (key) {

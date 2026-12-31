@@ -13,6 +13,21 @@ public final class TvPolicyTest {
             if (TvPolicy.allowed(origin + path)) throw new AssertionError(path);
         }
         if (TvPolicy.allowed("http://vixsrc.to/movie/603")) throw new AssertionError("cleartext");
+        TvPolicy.StartCheck check=new TvPolicy.StartCheck();
+        check.arm(455);
+        check.observe("pause",455);
+        if(!check.needsPlay() || check.needsPlay()) throw new AssertionError("Sony stalled after first second");
+        check.arm(455);
+        check.observe("timeupdate",456);
+        check.observe("timeupdate",457);
+        if(check.needsPlay()) throw new AssertionError("do not toggle running video");
+        check.arm(455);
+        check.cancel();
+        check.observe("pause",455);
+        if(check.needsPlay()) throw new AssertionError("user pause must win");
+        check.arm(455);
+        check.observe("seeked",600);
+        if(check.needsPlay()) throw new AssertionError("user seek must win");
         if (TvPolicy.playing("timeupdate",13,13) || TvPolicy.playing("seeked",13,13) ||
             TvPolicy.playing("timeupdate",0,13) || !TvPolicy.playing("play",13,13) ||
             !TvPolicy.playing("timeupdate",14,13)) throw new AssertionError("static resume is not playback");

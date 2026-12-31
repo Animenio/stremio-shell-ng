@@ -82,7 +82,7 @@ export function installRemote(channel) {
         }
         if(root===document || root.matches('[data-tv-header]'))return;
         const current=document.activeElement;
-        if(!moved && /^#\/(?:meta)?detail/.test(path) && performance.now()-changed<8500){
+        if(!moved && /^#\/(?:meta)?detail/.test(path)){
             const source=Array.from(root.querySelectorAll('a[data-tv-source],a[href^="#/player/"]'))
                 .find(el=>visible(el) && (el.hasAttribute('data-tv-source') || el.textContent.includes('VixSrc (IT)')));
             if(source){
@@ -113,6 +113,7 @@ export function installRemote(channel) {
     };
     channel.activate=()=>{
         const root=scope(),current=document.activeElement;
+        moved=true;
         if(!root.contains(current) || !current.matches(selector) || !visible(current)) {
             select(start(root,candidates(root)));
             return;
