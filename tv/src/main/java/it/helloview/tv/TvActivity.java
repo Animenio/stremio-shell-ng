@@ -93,7 +93,8 @@ public final class TvActivity extends Activity {
                 catch (JSONException ignored) { /* Drop malformed commands. */ }
             });
         ui.requestFocus();
-        ui.loadUrl(INDEX);
+        // The upstream router redirects a signed-in profile to the board.
+        ui.loadUrl(INDEX+"#/intro?form=login");
         ui.postDelayed(()->{if (!ready && !isDestroyed()) failure(
             "Stremio non si è avviato. Aggiorna WebView e controlla la connessione.");},45000);
     }

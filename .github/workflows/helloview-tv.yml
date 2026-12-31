@@ -49,6 +49,7 @@ jobs:
           mkdir -p ../tv/web-assets
           rsync -a --exclude='*.map' --exclude='service-worker.js' --exclude='workbox*' build/ ../tv/web-assets/
           cp LICENSE.md tv-assets/provider-events.js ../tv/web-assets/
+          node ../integration/tv/verify-ui.mjs ../tv/web-assets
           printf '%s\n' "https://github.com/Animenio/stremio-shell-ng/tree/$GITHUB_SHA" "https://github.com/Stremio/stremio-web/tree/$(git rev-parse HEAD)" > ../tv/web-assets/SOURCE.txt
       - name: Assemble unsigned release and ephemeral emulator APK
         run: |

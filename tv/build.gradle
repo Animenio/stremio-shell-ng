@@ -26,8 +26,8 @@ tasks.register('verifyUi') {
     doLast {
         def required = ['index.html','provider-events.js','LICENSE.md','SOURCE.txt']
         required.each { if (!file("web-assets/$it").isFile()) throw new GradleException("Missing $it") }
-        ['worker.js','main.js','stremio_core_web_bg.wasm'].each {
-            if (fileTree('web-assets').matching { include "**/$it" }.isEmpty()) throw new GradleException("Missing $it")
+        ['worker.js','main.js','stremio_core_web_bg.wasm'].each { name ->
+            if (fileTree('web-assets').matching { include "**/$name" }.isEmpty()) throw new GradleException("Missing $name")
         }
     }
 }
