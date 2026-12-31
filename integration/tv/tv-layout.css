@@ -13,6 +13,10 @@
     background: #4147b1 !important;
 }
 #app [data-tv-intro] { justify-content: safe center; }
+#app [data-tv-intro] > div:first-child {
+    filter: none;
+    background: radial-gradient(ellipse at 32% 26%, #20294e, #0b1129 78%);
+}
 .hv-tv-brand { flex: none; margin-bottom: 3rem; }
 .hv-tv-brand img { height: 5rem; }
 #app [data-tv-intro] input {

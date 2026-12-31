@@ -17,7 +17,7 @@ if [[ ! -s "$ANDROID_AVD_HOME/hvtv.ini" ]]; then
 fi
 emulator -list-avds | grep -Fx hvtv
 if [[ ! -w /dev/kvm ]]; then sudo chown "$USER" /dev/kvm; fi
-emulator -avd hvtv -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 2560 -skin 1280x720 > "$RUNNER_TEMP/tv-avd.log" 2>&1 &
+emulator -avd hvtv -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 -memory 3072 -skin 1280x720 > "$RUNNER_TEMP/tv-avd.log" 2>&1 &
 emu=$!
 trap 'kill "$emu" 2>/dev/null || true' EXIT
 booted=0
@@ -33,6 +33,9 @@ fi
 adb shell wm size 1280x720
 adb shell wm density 160
 adb shell settings put system accelerometer_rotation 0
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82
 adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
 # The CI debug certificate is disposable. Sign an exact copy of the release
@@ -42,15 +45,24 @@ keystore="$RUNNER_TEMP/emulator-only.p12"
 keytool -genkeypair -alias emulator -keyalg RSA -keysize 2048 -validity 1 \
     -dname "CN=Disposable emulator" -storetype PKCS12 -keystore "$keystore" -storepass android
 "$signer" sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android --out smoke-release.apk HelloView-TV-unsigned.apk
-adb install smoke-release.apk
+adb install --no-incremental smoke-release.apk
+checkResponsive() {
+    adb logcat -d -b events -s am_anr:I am_crash:I > "$RUNNER_TEMP/system-events.log"
+    if grep -F 'it.helloview.tv' "$RUNNER_TEMP/system-events.log"; then
+        echo "HelloView failed Android responsiveness checks"
+        return 1
+    fi
+}
 for attempt in 1 2; do
     adb logcat -c
+    adb logcat -b events -c
     adb shell am start -W -n it.helloview.tv/.TvActivity
     for _ in {1..55}; do
         if adb logcat -d -s HelloViewTV:I | grep -q 'Core ready'; then break; fi
         sleep 1
     done
     adb logcat -d -s HelloViewTV:I AndroidRuntime:E | tail -55
+    sleep 2
     adb shell input keyevent KEYCODE_DPAD_DOWN
     if [[ "$attempt" == 1 ]]; then
         adb shell input keyevent KEYCODE_DPAD_CENTER
@@ -59,6 +71,7 @@ for attempt in 1 2; do
     fi
     sleep 3
     adb exec-out screencap -p > "tv-screen-$attempt.png"
+    checkResponsive
     adb logcat -d -s HelloViewTV:I > "$RUNNER_TEMP/startup.log"
     grep -q 'Core ready' "$RUNNER_TEMP/startup.log"
     adb shell pidof it.helloview.tv
@@ -67,9 +80,19 @@ for attempt in 1 2; do
 done
 # Clear the test installation before switching to Gradle's separate debug key.
 adb uninstall it.helloview.tv
-adb install -t "$1"
-adb install -t "$2"
+adb install --no-incremental -t "$1"
+adb install --no-incremental -t "$2"
 adb logcat -c
-timeout 480 adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log"
-adb logcat -d -s TVTest:I HelloViewTV:I AndroidRuntime:E | tail -90
+adb logcat -b events -c
+adb logcat -s TVTest:I HelloViewTV:I > "$RUNNER_TEMP/live.log" &
+logger=$!
+result=0
+timeout 480 adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log" || result=$?
+kill "$logger" 2>/dev/null || true
+tail -90 "$RUNNER_TEMP/live.log"
+if [[ "$result" != 0 ]]; then
+    tail -20 "$RUNNER_TEMP/tv-avd.log"
+    exit "$result"
+fi
+checkResponsive
 grep -q 'OK (2 tests)' "$RUNNER_TEMP/it.log"

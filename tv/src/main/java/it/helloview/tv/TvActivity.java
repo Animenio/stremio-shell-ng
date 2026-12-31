@@ -62,22 +62,15 @@ public final class TvActivity extends Activity {
         configure(ui);
         ui.setBackgroundColor(Color.rgb(16,19,49));
         root.addView(ui,0);
-        // Fullscreen Android builds can ignore adjustResize. Reserve only the
-        // part of the window still covered by the on-screen keyboard.
-        android.graphics.Rect visible = new android.graphics.Rect();
-        int[] location = new int[2];
-        root.getViewTreeObserver().addOnGlobalLayoutListener(()->{
-            if (ui == null || root.getHeight()==0) return;
-            root.getWindowVisibleDisplayFrame(visible);
-            root.getLocationOnScreen(location);
-            int overlap = location[1]+root.getHeight()-visible.bottom;
-            int margin = overlap>root.getHeight()/5 && overlap<root.getHeight() ? overlap : 0;
-            FrameLayout.LayoutParams params=(FrameLayout.LayoutParams)ui.getLayoutParams();
-            if (params.bottomMargin!=margin) {
-                params.bottomMargin=margin;
-                ui.setLayoutParams(params);
-            }
-        });
+        // Fullscreen windows can ignore adjustResize. Receive keyboard insets
+        // on change without querying WindowManager on every layout pass.
+        if (android.os.Build.VERSION.SDK_INT>=30) {
+            root.setOnApplyWindowInsetsListener((view,insets)->{
+                int ime=insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                if (ime!=view.getPaddingBottom()) view.setPadding(0,0,0,ime);
+                return insets;
+            });
+        }
         WebViewAssetLoader assets = new WebViewAssetLoader.Builder().addPathHandler("/",this::resource).build();
         ui.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
