@@ -17,7 +17,7 @@ function patch(file, ...changes) {
     }
     writeFileSync(path,s);
 }
-for(const name of ['tv-channel.mjs','tv-remote.mjs','tv-login.mjs','TvLink.js'])
+for(const name of ['tv-channel.mjs','tv-remote.mjs','tv-login.mjs','TvLink.js','TvBar.js'])
     copyFileSync(resolve(here,name),resolve(root,name));
 const styles=readFileSync(resolve(here,'tv-layout.css'),'utf8');
 patch('index.js',
@@ -50,7 +50,7 @@ const App = () => {`],
         tv.focusRoute();
         tv.onControl = op => {
             if (op === 'header') {
-                document.querySelector('[data-tv-header] button')?.focus();
+                document.querySelector('[data-tv-play]')?.focus({preventScroll:true});
             } else if (op === 'foreground') {
                 if (!tv.leave) window.dispatchEvent(new Event('helloview-resync'));
             } else if (op === 'back' || op === 'background') {
@@ -68,6 +68,14 @@ const App = () => {`],
     }, [locationPath, goBack]);`],
     ["window.addEventListener('focus', syncWithAPI);","window.addEventListener('helloview-resync', syncWithAPI);"],
     ["window.removeEventListener('focus', syncWithAPI);","window.removeEventListener('helloview-resync', syncWithAPI);"]);
+patch('routes/Details/Details.tsx',
+    ['<div ref={rootRef} className={styles[\'details\']}>','<div ref={rootRef} data-tv-details="" className={styles[\'details\']}>']);
+patch('routes/Details/Actions/Actions.tsx',
+    ['<div className={classNames(className, styles[\'actions\'])}>','<div data-tv-actions="" className={classNames(className, styles[\'actions\'])}>']);
+patch('routes/Details/Panel/Panel.tsx',
+    ['<section ref={panelRef}', '<section data-tv-panel="" aria-hidden={hidden} ref={panelRef}']);
+patch('components/Video/Video.tsx',
+    ['tabIndex={openable ? 0 : -1}', 'data-tv-episode={openable ? "" : undefined} tabIndex={openable ? 0 : -1}']);
 patch('routes/Details/Streams/Stream.tsx',
     ["data-last-used={lastUsed ? '' : undefined}",`data-last-used={lastUsed ? '' : undefined}
             data-tv-source={href?.startsWith('#/player/') && stream.externalUrl?.startsWith('https://vixsrc.to/') ? '' : undefined}`]);
@@ -81,7 +89,7 @@ patch('routes/Player/ReadOnlyEmbeddedPlayer.js',
 function isolatedPage(shell,url) {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     const id = Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('');
-    return tv.page(id,url,()=>Math.round(56 * window.devicePixelRatio));
+    return tv.page(id,url,()=>Math.round(64 * window.devicePixelRatio));
 }
 function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {`],
     ['globalThis.helloViewDirect === true','!!tv'],
@@ -100,8 +108,12 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {`],
     }, [routeActive, transport, goBack, fixture.key]);
     const toggleFull = React.useCallback(() => {
         if (tv) { tv.post({op:'full'}); return; }`],
-    ['<header style={{ height: 56','<header data-tv-header="" style={{ height: 56'],
-    ['onClick={() => goBack()} style={buttonStyle}',"onClick={() => tv.onControl?.('back')} style={buttonStyle}"],
+    ['const buttonStyle =', "const TvBar = require('../../TvBar');\nconst buttonStyle ="],
+    [/<header style=\{\{ height: 56[\s\S]*?\{player.title\}<\/strong>/,
+     `<TvBar title={player.title} tv={tv} prev={prev} next={next} navigate={navigate}
+                reload={activeKey ? ()=>setRetry(n=>n+1) : null} hide={toggleFull}>`],
+    [/\{activeKey && <button type="button" style=\{buttonStyle\}[\s\S]*?<\/header>/,'</TvBar>'],
+    ['<span style={{ fontVariantNumeric:',`<span className="hv-counter" style={{ '--hv-position': received && state.durationMs ? Math.min(100,100*state.timeMs/state.durationMs)+'%' : '0%', fontVariantNumeric:`],
     ['Nessun evento ricevuto. Ripresa non disponibile.','OK per avviare · ↑ per ricaricare'],
     ['In attesa del player','OK per avviare']);
 const listener = readFileSync(resolve(here,'../../src/stremio_app/stremio_wevbiew/provider-events.js'),'utf8');

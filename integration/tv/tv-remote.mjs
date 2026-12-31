@@ -22,6 +22,27 @@ export function nextTarget(from, list, direction) {
     return best;
 }
 
+export function sectionStep(current,direction,zones){
+    const {list,actions,nav,source,primary}=zones;
+    const position=list.indexOf(current);
+    const action=actions.indexOf(current);
+    const stream=list.includes(source)?source:list[0];
+    if(position>=0){
+        if(direction==='left')return primary||actions[0]||nav[0]||current;
+        if(direction==='up')return list[position-1]||nav.at(-1)||current;
+        if(direction==='down')return list[position+1]||current;
+        return current;
+    }
+    if(action>=0){
+        if(direction==='right')return stream||current;
+        if(direction==='up')return actions[action-1]||nav[0]||current;
+        if(direction==='down')return actions[action+1]||current;
+        return actions[action-1]||current;
+    }
+    if(nav.includes(current) && direction==='down')return primary||stream||current;
+    return null;
+}
+
 function visible(el) {
     if(!el || !el.isConnected || el.matches(':disabled,[disabled],[aria-disabled=true],input[type=hidden]') ||
         el.closest('[inert],[hidden],[aria-hidden=true]') || !el.getClientRects().length)return false;
@@ -31,7 +52,8 @@ function visible(el) {
 
 function candidates(root) {
     return Array.from(root.querySelectorAll(selector)).filter(el=>
-        el.tabIndex>=0 && visible(el) && !el.parentElement?.closest('a[href],button') &&
+        (el.tabIndex>=0 || el.matches('[data-tv-details] nav [tabindex="-1"]')) &&
+        !el.matches('[data-gamepad-skip=true]') && visible(el) && !el.parentElement?.closest('a[href],button') &&
         !el.matches('[data-focus-guard]'));
 }
 
@@ -50,7 +72,7 @@ function select(el){
 
 export function installRemote(channel) {
     let path='', changed=0, moved=false, previousRoot, last=null;
-    const remembered=new WeakMap();
+    const remembered=new WeakMap(),panelSelection=new WeakMap();
     function mark(el) {
         if(last!==el)last?.removeAttribute('data-tv-focus');
         last=el;
@@ -62,13 +84,15 @@ export function installRemote(channel) {
             mark(el);
             const root=scope();
             if(root.contains(el))remembered.set(root,el);
+            if(el.closest('[data-tv-panel]'))panelSelection.set(root,el);
         }
     },true);
     document.addEventListener('focusout',event=>{if(last===event.target)mark(null);},true);
     function start(root,options) {
         const old=remembered.get(root);
         if(old && options.includes(old))return old;
-        return options.find(el=>el.matches('[data-tv-link], [data-tv-source]')) ||
+        return options.find(el=>el.matches('[data-tv-link], [data-tv-source], [data-tv-episode]')) ||
+            options.find(el=>el.closest('[data-tv-actions]')) ||
             options.find(el=>el.matches(item)) ||
             options.find(el=>el.matches('a[href^="#/player/"]')) ||
             options.find(el=>!el.matches('input,textarea')) || options[0];
@@ -127,12 +151,27 @@ export function installRemote(channel) {
         const root=scope(),current=document.activeElement;
         moved=true;
         const options=candidates(root);
+        if(root.matches?.('[data-tv-header]')){
+            const i=options.indexOf(current);
+            if(direction==='left'||direction==='right')
+                select(options[Math.min(options.length-1,Math.max(0,i+(direction==='right'?1:-1)))]);
+            return;
+        }
         const link=options.find(el=>el.hasAttribute('data-tv-link'));
         if(link && current===link && direction==='left')return select(options.find(el=>el.matches('input[type=email]')));
         if(link && current.matches('input[type=email],input[type=password]') && direction==='right')return select(link);
         if(!options.includes(current)){
             select(start(root,options));
             return;
+        }
+        if(root.querySelector('[data-tv-details]')){
+            const list=options.filter(el=>el.closest('[data-tv-panel]'));
+            const actions=options.filter(el=>el.closest('[data-tv-actions]'));
+            const nav=options.filter(el=>el.closest('nav'));
+            const saved=panelSelection.get(root);
+            const source=list.includes(saved)?saved:list.find(el=>el.matches('[data-tv-source],[data-tv-episode]'));
+            const target=sectionStep(current,direction,{list,actions,nav,source,primary:actions[0]});
+            if(target)return select(target);
         }
         const boxes=options.map(el=>el.getBoundingClientRect());
         const from=boxes[options.indexOf(current)];

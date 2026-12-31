@@ -41,8 +41,6 @@ final class TvPolicy {
         } catch (IllegalArgumentException ex) { return false; }
     }
 
-    enum Action { BACK, SELECT, CLICK, PLAY_PAUSE, CANCEL_POINTER, TOGGLE_POINTER, HEADER, SYSTEM }
-
     static String direction(int key) {
         switch(key) {
             case 19: return "up";
@@ -80,15 +78,4 @@ final class TvPolicy {
         }
     }
 
-    // Android keycodes are constants. Keep decisions free of the Android runtime for JVM tests.
-    static Action key(int key, boolean playing, boolean pointer) {
-        switch (key) {
-            case 4: return pointer ? Action.CANCEL_POINTER : Action.BACK;
-            case 23: case 66: return playing ? Action.CLICK : Action.SELECT;
-            case 85: return playing ? Action.PLAY_PAUSE : Action.SYSTEM;
-            case 82: return playing ? Action.TOGGLE_POINTER : Action.SYSTEM;
-            case 19: return playing && !pointer ? Action.HEADER : Action.SYSTEM;
-            default: return Action.SYSTEM;
-        }
-    }
 }

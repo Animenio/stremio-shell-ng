@@ -2,7 +2,7 @@
 package it.helloview.tv;
 
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.os.SystemClock;
 import android.view.*;
 import android.webkit.*;
 import android.widget.FrameLayout;
@@ -29,19 +29,18 @@ final class TvPlayer {
     private final TvActivity activity;
     private final FrameLayout root;
     private final WebView web;
-    private final View cursor;
-    private final int radius;
     private final String url;
     private final double startAt;
     private boolean primed;
     private int top;
-    private boolean full, header, pointer, closed, started;
+    private boolean full, header, providerControls, closed, started;
     private boolean ready, pendingPlay, gone, suspended, playAfterRecovery;
     private int startStep;
     private final Runnable advance=this::advanceStart;
     private final TvPolicy.StartCheck startCheck=new TvPolicy.StartCheck();
     private final Runnable confirm=this::confirmStart;
-    private float x,y;
+    private final Runnable timeout=this::hideBar;
+    private static final long BAR_MILLIS=10_000L;
 
     TvPlayer(TvActivity owner, FrameLayout container, String token, String source, int offset,
             int generation, boolean resume) {
@@ -97,19 +96,11 @@ final class TvPlayer {
             }
         });
         root.addView(web);
-        radius=Math.max(6, Math.round(9*activity.getResources().getDisplayMetrics().density));
-        cursor=new View(activity);
-        GradientDrawable dot=new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(0xBB71E9FF);
-        dot.setStroke(3,Color.WHITE);
-        cursor.setBackground(dot);
-        cursor.setVisibility(View.GONE);
-        root.addView(cursor,new FrameLayout.LayoutParams(2*radius,2*radius));
         resize(offset);
+        scheduleHide();
         web.requestFocus();
         web.loadUrl(url);
-        if (generation==0) activity.toast("OK riproduce  •  ↑ comandi  •  Menu per il puntatore");
+        if (generation==0) activity.toast("OK riproduce  •  ↑ barra  •  ↓ comandi del lettore");
         else activity.toast("Lettore ricaricato · Ripresa dall’ultima posizione");
     }
 
@@ -185,26 +176,46 @@ final class TvPlayer {
         p.topMargin=full?0:top;
         web.setLayoutParams(p);
     }
-    void fullscreen() {
-        full=!full;
-        resize(top);
+    private void scheduleHide(){
+        web.removeCallbacks(timeout);
+        web.postDelayed(timeout,BAR_MILLIS);
+    }
+    void hideBar(){
+        web.removeCallbacks(timeout);
+        if(closed)return;
+        full=true;
         header=false;
+        resize(top);
         web.requestFocus();
     }
-    private void showPointer(boolean enabled) {
-        pointer=enabled;
-        cursor.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        if (enabled) {
-            x=web.getWidth()/2f;
-            y=web.getHeight()/2f;
-            move(0,0);
-        }
+    private void showBar(){
+        providerControls=false;
+        header=true;
+        full=false;
+        resize(top);
+        activity.focusHeader();
+        scheduleHide();
     }
-    private void move(int dx,int dy) {
-        x=Math.max(2,Math.min(web.getWidth()-2,x+dx));
-        y=Math.max(2,Math.min(web.getHeight()-2,y+dy));
-        cursor.setX(x-radius);
-        cursor.setY(web.getTop()+y-radius);
+    void barPlay(){
+        hideBar();
+        cancelConfirmation();
+        play();
+    }
+    private void tab(boolean backwards){
+        // Use the provider's own keyboard focus, without reading its document.
+        long now=SystemClock.uptimeMillis();
+        int meta=backwards ? KeyEvent.META_SHIFT_ON : 0;
+        for(int action:new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP})
+            web.dispatchKeyEvent(new KeyEvent(now,now,action,KeyEvent.KEYCODE_TAB,0,meta));
+    }
+    private void tapPoster(){
+        long now=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent event=MotionEvent.obtain(now,now,action,web.getWidth()/2f,web.getHeight()/2f,0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            web.dispatchTouchEvent(event);
+            event.recycle();
+        }
     }
 
     private void cancelStart() {
@@ -216,7 +227,7 @@ final class TvPlayer {
         startCheck.cancel();
     }
     private void confirmStart(){
-        if(!startCheck.needsPlay() || suspended || closed || gone || header || pointer ||
+        if(!startCheck.needsPlay() || suspended || closed || gone || providerControls ||
             !web.isShown() || !url.equals(web.getUrl())) return;
         web.requestFocus();
         togglePlayback();
@@ -224,7 +235,7 @@ final class TvPlayer {
     // One user intent. On TVs the first activation may only load the poster,
     // and the next may only reveal controls. Never toggle after a play event.
     private void advanceStart() {
-        if (closed || suspended || started || gone || !pendingPlay || !ready || header || pointer ||
+        if (closed || suspended || started || gone || !pendingPlay || !ready || providerControls ||
                 !web.isShown() || !url.equals(web.getUrl())) {cancelStart(); return;}
         if (startStep>=3) {
             if (generation==1) recover(true);
@@ -234,7 +245,7 @@ final class TvPlayer {
         startStep++;
         diagnostic(primed ? "Start on preloaded player" : "Start on poster");
         if (primed && startStep==1) togglePlayback();
-        else TvCursor.tap(web,web.getWidth()/2f,web.getHeight()/2f);
+        else tapPoster();
         if (pendingPlay) web.postDelayed(advance,startStep==3 && generation==1 ? 4200 : startStep==1?3600:2200);
     }
     private void play() {
@@ -255,56 +266,62 @@ final class TvPlayer {
     }
     boolean cancelMode() {
         cancelConfirmation();
-        if (pointer) { showPointer(false); return true; }
-        if (full) { fullscreen(); return true; }
-        if (header) { header=false; web.requestFocus(); return true; }
+        if (providerControls) {providerControls=false;web.clearFocus();web.requestFocus();return true;}
+        if (header) {hideBar();return true;}
         return false;
     }
     boolean key(KeyEvent event) {
         int key=event.getKeyCode();
-        boolean down=event.getAction()==KeyEvent.ACTION_DOWN;
-        boolean once=down && event.getRepeatCount()==0;
-        if (once && (TvPolicy.direction(key)!=null || key==KeyEvent.KEYCODE_DPAD_CENTER ||
-            key==KeyEvent.KEYCODE_ENTER || key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-            key==KeyEvent.KEYCODE_MENU)) cancelConfirmation();
-        if (header) {
-            if (key!=KeyEvent.KEYCODE_DPAD_DOWN) return false;
-            if (down) cancelMode();
+        boolean down=event.getAction()==KeyEvent.ACTION_DOWN, once=down && event.getRepeatCount()==0;
+        if(key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE){
+            if(once)barPlay();
             return true;
         }
-        if (pointer && key>=KeyEvent.KEYCODE_DPAD_UP && key<=KeyEvent.KEYCODE_DPAD_RIGHT) {
-            int step = Math.max(4,web.getWidth()/(event.getRepeatCount()>3 ? 32 : 130));
-            if (down) move(key==21?-step:key==22?step:0,key==19?-step:key==20?step:0);
+        if(key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_MENU){
+            if(once)showBar();
             return true;
         }
-        switch (TvPolicy.key(key,true,pointer)) {
-            case TOGGLE_POINTER: if (once) {cancelStart();showPointer(!pointer);} return true;
-            case HEADER:
-                if (once) {
-                    cancelStart();
-                    if (full) fullscreen();
-                    header=true;
-                    activity.focusHeader();
-                }
+        if(header){
+            if(key==KeyEvent.KEYCODE_DPAD_DOWN){
+                if(once)hideBar();
                 return true;
-            case CLICK:
-                if (once) { if (pointer) TvCursor.tap(web,x,y); else play(); }
-                return true;
-            case PLAY_PAUSE: if (once) play(); return true;
-            default:
-                if (key==KeyEvent.KEYCODE_DPAD_DOWN && !pointer) {
-                    if (once) {cancelStart();showPointer(true);}
-                    return true;
-                }
-                return false;
+            }
+            if(down)scheduleHide();
+            return false;
         }
+        if(key==KeyEvent.KEYCODE_DPAD_DOWN){
+            if(once){
+                cancelConfirmation();
+                cancelStart();
+                hideBar();
+                providerControls=true;
+                tab(false);
+            }
+            return true;
+        }
+        if(key==KeyEvent.KEYCODE_DPAD_LEFT || key==KeyEvent.KEYCODE_DPAD_RIGHT){
+            if(down && event.getRepeatCount()%3==0){
+                if(providerControls)tab(key==KeyEvent.KEYCODE_DPAD_LEFT);
+                else {
+                    showBar();
+                    activity.control(TvPolicy.direction(key));
+                }
+            }
+            return true;
+        }
+        if(key==KeyEvent.KEYCODE_DPAD_CENTER || key==KeyEvent.KEYCODE_ENTER){
+            if(providerControls)return false;
+            if(once){cancelConfirmation();play();}
+            return true;
+        }
+        return false;
     }
-    void pause() { suspended=true;cancelConfirmation();cancelStart();web.onPause(); }
+    void pause() { suspended=true;web.removeCallbacks(timeout);cancelConfirmation();cancelStart();web.onPause(); }
     void close() {
         closed=true;
         cancelConfirmation();
         cancelStart();
-        root.removeView(cursor);
+        web.removeCallbacks(timeout);
         root.removeView(web);
         web.stopLoading();
         web.destroy();

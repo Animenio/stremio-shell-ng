@@ -8,8 +8,8 @@ android {
         applicationId 'it.helloview.tv'
         minSdk 28
         targetSdk 35
-        versionCode 60002
-        versionName '6.0-preview.2'
+        versionCode 60003
+        versionName '6.0-preview.3'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {
@@ -19,6 +19,15 @@ android {
     androidResources { noCompress += ['wasm'] }
     sourceSets.main.assets.srcDir 'web-assets'
     buildTypes.release { minifyEnabled false }
+    // A separate, non-debuggable test install. Its application class and
+    // one-shot HTTP response are compiled exclusively into the field APK.
+    buildTypes {
+        field {
+            initWith release
+            applicationIdSuffix '.verify'
+            matchingFallbacks = ['release']
+        }
+    }
 }
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'

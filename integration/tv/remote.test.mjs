@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {nextTarget} from './tv-remote.mjs';
+import {nextTarget,sectionStep} from './tv-remote.mjs';
 import {startPairing, safeCode} from './tv-login.mjs';
 import {createTvChannel} from './tv-channel.mjs';
 import {isGoneNotice} from './tv-gone.mjs';
@@ -26,6 +26,26 @@ test('remote follows the current row and column, including partially scrolled it
     assert.equal(nextTarget(c,[a,b,c,sidebar],'down'),null);
 });
 const code={code:'TEST',link:'https://link.stremio.com/TEST',qrcode:'https://link.stremio.com/qr?code=TEST'};
+test('TV can move straight between actions and the selected stream, even after scrolling',()=>{
+    const stream={}, other={}, filter={}, primary={}, favorite={}, back={};
+    const zones={list:[filter,stream,other],actions:[primary,favorite],nav:[back],source:stream,primary};
+    assert.equal(sectionStep(stream,'left',zones),primary);
+    assert.equal(sectionStep(primary,'right',zones),stream);
+    assert.equal(sectionStep(stream,'down',zones),other);
+    assert.equal(sectionStep(other,'up',zones),stream);
+    assert.equal(sectionStep(stream,'up',zones),filter);
+    assert.equal(sectionStep(primary,'down',zones),favorite);
+    assert.equal(sectionStep(primary,'up',zones),back);
+    assert.equal(sectionStep(other,'down',zones),other);
+    assert.equal(sectionStep(stream,'right',zones),stream);
+});
+test('arrow shortcuts keep the selected episode and work when no stream is loaded',()=>{
+    const episode={},primary={},filter={},next={};
+    const zones={list:[filter,episode,next],actions:[primary],nav:[],source:episode,primary};
+    assert.equal(sectionStep(primary,'right',zones),episode);
+    assert.equal(sectionStep(episode,'left',zones),primary);
+    assert.equal(sectionStep(primary,'right',{...zones,list:[],source:null}),primary);
+});
 test('one Android select message activates the focused control once',()=>{
     const port={postMessage:()=>{}};
     const channel=createTvChannel(port);

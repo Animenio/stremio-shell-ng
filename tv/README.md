@@ -1,4 +1,4 @@
-# HelloView TV 6.0 · Anteprima 2
+# HelloView TV 6.0 · Anteprima 3
 
 Client autonomo per Android TV e Google TV. L'APK include l'interfaccia di Stremio Web, il Core WebAssembly e l'adattatore per Eugenio VixSrc Addon. Per le pagine compatibili il televisore contatta direttamente Stremio, l'addon e il provider via Internet. Il PC può essere spento. Utilizza solo contenuti che sei autorizzato a riprodurre e incorporare.
 
@@ -18,15 +18,17 @@ Client autonomo per Android TV e Google TV. L'APK include l'interfaccia di Strem
 
 ## Telecomando
 
-Nelle schermate Stremio usa le frecce per spostare il bordo azzurro e OK per selezionare. Se un controllo resta irraggiungibile, Menu o Play/Pausa attivano un puntatore. Usa le frecce, OK per premere e Indietro per tornare alla navigazione normale.
+Nelle schermate Stremio usa le frecce per spostare la selezione e OK per confermare. Nella scheda del film o della serie, sinistra passa dalle sorgenti ai comandi e destra torna alla voce selezionata. Su e giù scorrono la lista. Non serve un puntatore.
+
+La barra video scompare dopo 10 secondi. Premi su per riaprirla. Ogni movimento nella barra fa ripartire i 10 secondi.
 
 | Comando | Effetto nel lettore |
 |---|---|
-| OK o Play/Pausa | Attiva il comando centrale o invia la scorciatoia di riproduzione al player. |
-| Freccia su | Porta ai pulsanti della barra superiore. Con sinistra e destra scegli un comando e con OK lo attivi. |
-| Freccia giù dalla barra | Restituisce il controllo al video. |
-| Menu o freccia giù nel video | Mostra un puntatore. Muovilo con le frecce e premi OK per usare i controlli reali, inclusa la barra temporale. |
-| Indietro | Esce prima da puntatore, schermo intero o barra, poi torna alla scheda. |
+| OK o Play/Pausa | Avvia o mette in pausa il video. Nella barra OK attiva il comando selezionato. |
+| Freccia su o Menu | Mostra la barra e seleziona Play/Pausa. Con sinistra e destra scegli un comando. |
+| Freccia giù dalla barra | Torna subito al video a schermo intero. |
+| Freccia giù dal video | Passa ai controlli accessibili da tastiera del lettore originale. Sinistra e destra si spostano tra quelli disponibili. |
+| Indietro | Esce dai comandi, poi torna alla scheda. |
 
 ## Cosa viene salvato
 
@@ -41,3 +43,4 @@ L'accesso alla rete è necessario. Un'interruzione improvvisa, un provider che n
 - [Workflow di compilazione](../.github/workflows/helloview-tv.yml) con Java 17, Gradle 8.9, Android SDK 35 e Node 24. Costruisce l'interfaccia dalla [revisione fissata](https://github.com/Stremio/stremio-web/tree/6396c4ca9a843a27a15459abc8bcca665d8f59b8) e usa il codice condiviso da `integration/stremio-web-readonly` e `integration/authorized-embed`.
 - I file `assets/LICENSE.md` e `assets/SOURCE.txt` nell'APK riportano licenza e revisioni. L'APK di distribuzione va firmato al di fuori della CI. Le chiavi di prova del runner sono temporanee.
 - I test su emulatore usano un profilo ospite vuoto. Le verifiche di rete dipendono dai servizi remoti. La conferma della sincronizzazione con un account personale richiede un riscontro sul secondo dispositivo.
+- Per il collaudo su dispositivo, la variante separata `field` usa dati isolati. Solo con il parametro di prova `verify410` e sul film previsto, restituisce una volta una risposta HTTP 410 locale al lettore dopo che il tempo è avanzato. Il pacchetto di distribuzione esclude il codice di collaudo.

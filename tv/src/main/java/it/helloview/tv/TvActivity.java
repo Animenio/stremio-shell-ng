@@ -36,7 +36,6 @@ public final class TvActivity extends Activity {
     private FrameLayout root;
     private WebView ui;
     private TvPlayer player;
-    private TvCursor cursor;
     private JavaScriptReplyProxy port;
     private TextView status;
     private boolean ready, background;
@@ -195,7 +194,8 @@ public final class TvActivity extends Activity {
         }
         if (op.equals("syncError")) { toast("Sincronizzazione non confermata. Controlla la rete."); return; }
         if (op.equals("home") && player == null) { moveTaskToBack(true); return; }
-        if (op.equals("full") && player != null) { player.fullscreen(); return; }
+        if (op.equals("full") && player != null) { player.hideBar(); return; }
+        if (op.equals("play") && player!=null && player.headerActive()) {player.barPlay();return;}
         String id = msg.getString("id");
         if (!id.matches("[0-9a-f]{32}")) return;
         if (op.equals("open")) {
@@ -209,11 +209,10 @@ public final class TvActivity extends Activity {
                 full=player.isFull();
                 resume=player.requestedStart() || msg.optBoolean("resume");
             }
-            hideCursor();
             closePlayer();
             if (background) { control("background"); return; }
             player = new TvPlayer(this,root,id,url,msg.getInt("top"),generation,resume);
-            if(full)player.fullscreen();
+            if(full)player.hideBar();
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else if (player != null && id.equals(player.id)) {
             if (op.equals("stop")) closePlayer();
@@ -250,20 +249,8 @@ public final class TvActivity extends Activity {
         int key = event.getKeyCode();
         if (!ready) return super.dispatchKeyEvent(event);
         final boolean down=event.getAction()==KeyEvent.ACTION_DOWN;
-        if (player==null && (key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
-            if (down && event.getRepeatCount()==0) {
-                if(cursor!=null)hideCursor();
-                else {
-                    cursor=new TvCursor(root,ui);
-                    toast("Puntatore · Frecce per muovere · OK per scegliere · Indietro per uscire");
-                }
-            }
-            return true;
-        }
-        if (cursor!=null && cursor.handle(event)) return true;
         if (key == KeyEvent.KEYCODE_BACK) {
             if (event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0) {
-                if(cursor!=null){hideCursor();return true;}
                 if (player != null && player.cancelMode()) return true;
                 if (event.getEventTime()-lastBack > 350) control("back");
                 lastBack = event.getEventTime();
@@ -288,11 +275,7 @@ public final class TvActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (!ready) { super.onBackPressed(); return; }
-        if(cursor!=null){hideCursor();return;}
         if (player == null || !player.cancelMode()) control("back");
-    }
-    private void hideCursor(){
-        if(cursor!=null){cursor.close();cursor=null;}
     }
     private void closePlayer() {
         TvPlayer old=player;
@@ -305,7 +288,6 @@ public final class TvActivity extends Activity {
     }
     @Override protected void onPause() {
         background=true;
-        hideCursor();
         if (player != null) player.pause();
         if (ready) control("background");
         super.onPause();
@@ -317,7 +299,6 @@ public final class TvActivity extends Activity {
     }
     @Override protected void onDestroy() {
         port=null;
-        hideCursor();
         closePlayer();
         if (ui!=null) {
             root.removeView(ui);

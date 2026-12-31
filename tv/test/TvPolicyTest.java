@@ -35,12 +35,9 @@ public final class TvPolicyTest {
             TvPolicy.sameVideo(origin+"/tv/42/2/3",origin+"/tv/42/2/4") ||
             TvPolicy.sameVideo(origin+"/movie/2","https://unrelated.invalid/movie/2") ||
             !"left".equals(TvPolicy.direction(21)) || TvPolicy.direction(23)!=null) throw new AssertionError("recovery");
-        if (TvPolicy.key(23,false,false) != TvPolicy.Action.SELECT ||
-                TvPolicy.key(23,true,false) != TvPolicy.Action.CLICK ||
-                TvPolicy.key(4,true,true) != TvPolicy.Action.CANCEL_POINTER ||
-                TvPolicy.key(4,true,false) != TvPolicy.Action.BACK ||
-                TvPolicy.key(85,true,false) != TvPolicy.Action.PLAY_PAUSE ||
-                TvPolicy.key(24,true,false) != TvPolicy.Action.SYSTEM) throw new AssertionError("remote");
+        if (!"up".equals(TvPolicy.direction(19)) || !"down".equals(TvPolicy.direction(20)) ||
+            !"right".equals(TvPolicy.direction(22)) || TvPolicy.direction(4)!=null)
+            throw new AssertionError("remote");
         System.out.println("TV origin, resume, remote and navigation policy OK");
     }
 }

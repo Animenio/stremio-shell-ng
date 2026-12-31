@@ -142,7 +142,7 @@ public final class AndroidTvTest {
         for(int i=0;i<30 && !replaced[0];i++){
             SystemClock.sleep(300);
             inst.runOnMainSync(()->{
-                if(root.getChildCount()<4 || root.getChildAt(2)==previous[0])return;
+                if(root.getChildCount()<3 || root.getChildAt(2)==previous[0])return;
                 String loaded=((WebView)root.getChildAt(2)).getUrl();
                 if(loaded==null)return;
                 String start=android.net.Uri.parse(loaded).getQueryParameter("startAt");
@@ -183,18 +183,38 @@ public final class AndroidTvTest {
                 "document.querySelectorAll('.modal-container').length,("+card+")?.getClientRects().length]"));
             fail("Remote focuses VixSrc");
         }
+        if(saved==0 && "movie".equals(type)){
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertTrue("Jump directly into film actions",waitFor("document.activeElement?.closest('[data-tv-actions]')",8));
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertTrue("Jump directly back to source",waitFor("document.activeElement===("+card+")",5));
+        }
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue("OK opened the player route",waitFor("location.hash.startsWith('#/player/')",10));
         assertTrue("TV player route",waitFor("document.querySelector('[data-tv-header]')",30));
         for(int i=0;i<80;i++){
             boolean[] shown={false};
-            inst.runOnMainSync(()->shown[0]=root.getChildCount()>=4 && root.getChildAt(2) instanceof WebView);
+            inst.runOnMainSync(()->shown[0]=root.getChildCount()>=3 && root.getChildAt(2) instanceof WebView);
             if(shown[0]) break;
             SystemClock.sleep(300);
         }
-        inst.runOnMainSync(()->assertTrue("Isolated WebView",root.getChildCount()>=4));
+        inst.runOnMainSync(()->assertTrue("Isolated WebView",root.getChildCount()>=3));
         Log.i("TVTest",type+" routed to isolated WebView");
         SystemClock.sleep(6000);
+        if(saved==0 && "movie".equals(type)){
+            assertTrue("Bar visible at six seconds",videoTop()>0);
+            SystemClock.sleep(5300);
+            assertEquals("Bar auto-hidden after ten seconds",0,videoTop());
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+            assertTrue("Up selects the bar",waitFor("document.activeElement?.hasAttribute('data-tv-play')",4));
+            assertTrue("Bar opened",videoTop()>0);
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertTrue("Right moves to reload",waitFor("document.activeElement?.hasAttribute('data-tv-reload')",4));
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+            SystemClock.sleep(650);
+            assertEquals("Down returns to full video",0,videoTop());
+            Log.i("TVTest","10s auto-hide, Up, Right, Down and focus jumps passed");
+        }
         String elapsed="Number(document.querySelector('[data-tv-header] span')?.innerText.match(/^00:([0-5][0-9]) \\//)?.[1])";
         String positive=elapsed+">="+Math.max(2,(saved-1500)/1000);
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -203,5 +223,10 @@ public final class AndroidTvTest {
         Log.i("TVTest",type+" player initially reported "+first+" s, saved "+saved+" ms");
         if(saved>0) assertTrue(type+" real player resumed",first*1000L>=saved-2500 && first*1000L<=saved+5000);
         assertTrue(type+" player must keep moving beyond the initial frame",waitFor(elapsed+">="+(first+4),18));
+    }
+    private int videoTop(){
+        int[] top={-1};
+        inst.runOnMainSync(()->top[0]=root.getChildAt(2).getTop());
+        return top[0];
     }
 }

@@ -76,6 +76,10 @@ for attempt in 1 2; do
     checkResponsive
     adb logcat -d -s HelloViewTV:I > "$RUNNER_TEMP/startup.log"
     grep -q 'Core ready' "$RUNNER_TEMP/startup.log"
+    if grep -Eq 'Script type error|Script syntax error|Startup failure' "$RUNNER_TEMP/startup.log"; then
+        echo "Unexpected startup error on launch $attempt"
+        exit 1
+    fi
     adb shell pidof it.helloview.tv
     adb shell am force-stop it.helloview.tv
     echo "Cold launch $attempt passed with real Stremio Core"
