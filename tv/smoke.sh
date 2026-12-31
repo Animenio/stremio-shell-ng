@@ -38,7 +38,10 @@ adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
 # The CI debug certificate is disposable. Sign an exact copy of the release
 # output for two cold starts; instrumentation runs separately on the debug app.
 signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-"$signer" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out smoke-release.apk HelloView-TV-unsigned.apk
+keystore="$RUNNER_TEMP/emulator-only.p12"
+keytool -genkeypair -alias emulator -keyalg RSA -keysize 2048 -validity 1 \
+    -dname "CN=Disposable emulator" -storetype PKCS12 -keystore "$keystore" -storepass android
+"$signer" sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android --out smoke-release.apk HelloView-TV-unsigned.apk
 adb install smoke-release.apk
 for attempt in 1 2; do
     adb logcat -c
@@ -57,7 +60,9 @@ for attempt in 1 2; do
     adb shell am force-stop it.helloview.tv
     echo "Cold launch $attempt passed with real Stremio Core"
 done
-adb install -r -t "$1"
+# Clear the test installation before switching to Gradle's separate debug key.
+adb uninstall it.helloview.tv
+adb install -t "$1"
 adb install -t "$2"
 adb logcat -c
 timeout 240 adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log"
