@@ -3,6 +3,18 @@ import test from 'node:test';
 import {nextTarget} from './tv-remote.mjs';
 import {startPairing, safeCode} from './tv-login.mjs';
 import {createTvChannel} from './tv-channel.mjs';
+import {isGoneNotice} from './tv-gone.mjs';
+
+test('410 page from the TV is recognized without treating titles or unrelated errors as failures',()=>{
+    const heading='Oops! An Error Occurred';
+    const body='The server returned a "410 Gone".';
+    assert.ok(isGoneNotice(heading,body));
+    assert.ok(isGoneNotice(heading,'The server returned 410 Gone'));
+    assert.ok(isGoneNotice('410 Gone',''));
+    assert.ok(!isGoneNotice(heading,'The server returned a "404 Not Found".'));
+    assert.ok(!isGoneNotice('Movie',body));
+    assert.ok(!isGoneNotice('Episode 410 Gone',''));
+});
 
 const rect=(x,y,w=100,h=100)=>({left:x,right:x+w,top:y,bottom:y+h,width:w,height:h});
 test('remote follows the current row and column, including partially scrolled items',()=>{

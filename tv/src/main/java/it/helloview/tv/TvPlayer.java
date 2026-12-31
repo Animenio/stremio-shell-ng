@@ -32,9 +32,11 @@ final class TvPlayer {
     private final View cursor;
     private final int radius;
     private final String url;
+    private final double startAt;
+    private boolean primed;
     private int top;
     private boolean full, header, pointer, closed, started;
-    private boolean ready, pendingPlay, gone, suspended;
+    private boolean ready, pendingPlay, gone, suspended, playAfterRecovery;
     private int startStep;
     private final Runnable advance=this::advanceStart;
     private float x,y;
@@ -47,6 +49,8 @@ final class TvPlayer {
         activity=owner;
         root=container;
         url=source;
+        String offset=android.net.Uri.parse(source).getQueryParameter("startAt");
+        startAt=offset==null ? 0 : Double.parseDouble(offset);
         web=new WebView(activity);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             WebViewCompat.setProfile(web,"HelloViewProvider");
@@ -76,7 +80,7 @@ final class TvPlayer {
                 if (!early) v.evaluateJavascript(listener,null);
                 if (!ready) {
                     ready=true;
-                    if (pendingPlay) web.postDelayed(advance,1100);
+                    if (pendingPlay) web.postDelayed(advance,2200);
                 }
             }
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest req,WebResourceResponse res){
@@ -109,10 +113,12 @@ final class TvPlayer {
             attempt==generation+1 && TvPolicy.sameVideo(url,next);
     }
     boolean isFull(){return full;}
+    boolean requestedStart(){return playAfterRecovery;}
     boolean headerActive(){return header;}
     private void reportGone(){
         if (closed || gone || suspended) return;
         gone=true;
+        playAfterRecovery=pendingPlay;
         cancelStart();
         if (generation<2)activity.toast("Errore 410 · Ricarico il lettore");
         activity.signal(this,null);
@@ -145,7 +151,8 @@ final class TvPlayer {
             if (video<1 || video>9007199254740991L || data.getDouble("video_id")!=video ||
                     !Double.isFinite(time) || !Double.isFinite(duration) ||
                     duration<=0 || duration>172800 || time<0 || time>duration) return;
-            if (kind.equals("play") || (kind.equals("timeupdate") && time>0)) {
+            if (kind.equals("timeupdate") && time>0) primed=true;
+            if (TvPolicy.playing(kind,time,startAt)) {
                 started=true;
                 cancelStart();
             }
@@ -194,11 +201,13 @@ final class TvPlayer {
                 !web.isShown() || !url.equals(web.getUrl())) {cancelStart(); return;}
         if (startStep>=3) {cancelStart(); return;}
         startStep++;
-        TvCursor.tap(web,web.getWidth()/2f,web.getHeight()/2f);
+        if (primed && startStep==1) togglePlayback();
+        else TvCursor.tap(web,web.getWidth()/2f,web.getHeight()/2f);
         if (pendingPlay) web.postDelayed(advance,startStep==1?2200:850);
     }
     private void play() {
-        if (gone || suspended || closed) return;
+        if (suspended || closed) return;
+        if (gone) {playAfterRecovery=true; return;}
         web.requestFocus();
         if (!started) {
             if (pendingPlay) return;
@@ -206,10 +215,11 @@ final class TvPlayer {
             startStep=0;
             if(ready) advanceStart();
         }
-        else {
-            web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_SPACE));
-            web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SPACE));
-        }
+        else togglePlayback();
+    }
+    private void togglePlayback() {
+        web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_SPACE));
+        web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SPACE));
     }
     boolean cancelMode() {
         if (pointer) { showPointer(false); return true; }

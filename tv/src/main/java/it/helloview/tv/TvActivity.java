@@ -197,16 +197,16 @@ public final class TvActivity extends Activity {
             if (!TvPolicy.allowed(url)) { toast("Sorgente non riconosciuta."); return; }
             int generation=msg.optInt("generation",0);
             if (generation<0 || generation>2) return;
-            boolean full=false;
+            boolean full=false, resume=false;
             if (generation>0) {
                 if (player==null || !player.canRecover(id,url,generation)) return;
                 full=player.isFull();
+                resume=player.requestedStart() || msg.optBoolean("resume");
             }
             hideCursor();
             closePlayer();
             if (background) { control("background"); return; }
-            player = new TvPlayer(this,root,id,url,msg.getInt("top"),generation,
-                generation>0 && msg.optBoolean("resume"));
+            player = new TvPlayer(this,root,id,url,msg.getInt("top"),generation,resume);
             if(full)player.fullscreen();
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else if (player != null && id.equals(player.id)) {

@@ -3,6 +3,7 @@
 import { readFileSync,writeFileSync,copyFileSync,mkdirSync } from 'node:fs';
 import { resolve,dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isGoneNotice } from './tv-gone.mjs';
 if (process.argv.length !== 3) throw new Error('Expected the staged Stremio Web checkout');
 const root=resolve(process.argv[2],'src');
 const here=dirname(fileURLToPath(import.meta.url));
@@ -116,8 +117,7 @@ writeFileSync(resolve(assets,'provider-events.js'),listener
             if(location.origin!=='https://vixsrc.to'||!document.body)return;
             const heading=document.querySelector('h1,h2');
             if(!heading || !heading.getClientRects().length)return;
-            if(/410 Gone/i.test(heading.innerText) ||
-                (/An Error Occurred/i.test(heading.innerText) && /server returned .?410 Gone/i.test(document.body.innerText.slice(0,320)))){
+            if((${isGoneNotice.toString()})(heading.innerText,document.body.innerText.slice(0,320))){
                 observer.disconnect();
                 window.HelloViewEvents.postMessage('visible410');
             }

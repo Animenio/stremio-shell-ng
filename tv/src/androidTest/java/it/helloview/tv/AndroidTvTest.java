@@ -149,9 +149,12 @@ public final class AndroidTvTest {
             });
         }
         assertTrue("410 replaced the original player at the previous time",replaced[0]);
+        Log.i("TVTest","Reopened the same movie at the confirmed offset");
         assertTrue("Provider progressed after 410 without pressing OK",waitFor(
             "Number(document.querySelector('[data-tv-header] span')?.innerText.match(/^00:([0-5][0-9]) /)?.[1])>"+(offset/1000+3),35));
-        assertTrue("Core advanced after recovery",position("player",id,video)>offset);
+        long recovered=position("player",id,video);
+        Log.i("TVTest","Core advanced from "+offset+" to "+recovered+" ms without a second command");
+        assertTrue("Core advanced after recovery",recovered>offset);
         Log.i("TVTest","Injected HTTP 410, real provider playback and Core resumed automatically");
     }
 

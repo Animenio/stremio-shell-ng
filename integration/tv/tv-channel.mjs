@@ -62,8 +62,9 @@ export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) 
                     if (version !== generation || stopped || timer !== null) return;
                     // A fresh player can emit zero/seeked before startAt is applied.
                     if (floor && !(Math.round(data?.currentTime*1000)>=floor)) return;
+                    const before=latest;
                     handler?.({origin:'https://vixsrc.to',source:id,data:{type:'PLAYER_EVENT',data}});
-                    if (floor && latest?.timeMs>=floor && data?.event==='timeupdate') floor=0;
+                    if (floor && latest!==before && latest?.timeMs>=floor && data?.event==='timeupdate') floor=0;
                 }
             };
             return page;

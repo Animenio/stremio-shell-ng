@@ -13,6 +13,9 @@ public final class TvPolicyTest {
             if (TvPolicy.allowed(origin + path)) throw new AssertionError(path);
         }
         if (TvPolicy.allowed("http://vixsrc.to/movie/603")) throw new AssertionError("cleartext");
+        if (TvPolicy.playing("timeupdate",13,13) || TvPolicy.playing("seeked",13,13) ||
+            TvPolicy.playing("timeupdate",0,13) || !TvPolicy.playing("play",13,13) ||
+            !TvPolicy.playing("timeupdate",14,13)) throw new AssertionError("static resume is not playback");
         if (!TvPolicy.sameVideo(origin+"/tv/42/2/3?lang=it",origin+"/tv/42/2/3?lang=it&startAt=99.300") ||
             TvPolicy.sameVideo(origin+"/tv/42/2/3",origin+"/tv/42/2/4") ||
             TvPolicy.sameVideo(origin+"/movie/2","https://unrelated.invalid/movie/2") ||

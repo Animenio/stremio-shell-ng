@@ -57,6 +57,11 @@ final class TvPolicy {
         return allowed(from) && allowed(to) && URI.create(from).getRawPath().equals(URI.create(to).getRawPath());
     }
 
+    // Applying startAt can emit a static timeupdate before the first play.
+    static boolean playing(String kind, double time, double startAt) {
+        return "play".equals(kind) || ("timeupdate".equals(kind) && time>startAt+0.25);
+    }
+
     // Android keycodes are constants. Keep decisions free of the Android runtime for JVM tests.
     static Action key(int key, boolean playing, boolean pointer) {
         switch (key) {
