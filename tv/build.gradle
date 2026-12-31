@@ -8,8 +8,8 @@ android {
         applicationId 'it.helloview.tv'
         minSdk 28
         targetSdk 35
-        versionCode 60003
-        versionName '6.0-preview.3'
+        versionCode 60004
+        versionName '6.0-preview.4'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {

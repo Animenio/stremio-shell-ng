@@ -155,6 +155,7 @@ final class TvPlayer {
                     !Double.isFinite(time) || !Double.isFinite(duration) ||
                     duration<=0 || duration>172800 || time<0 || time>duration) return;
             startCheck.observe(kind,time);
+            if (kind.equals("seeked")) diagnostic("Seek acknowledged "+time);
             if (kind.equals("timeupdate") && time>0) primed=true;
             if (TvPolicy.playing(kind,time,startAt)) {
                 if(!started)diagnostic("Confirmed playback: "+kind);

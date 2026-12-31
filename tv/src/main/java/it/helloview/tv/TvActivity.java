@@ -131,7 +131,13 @@ public final class TvActivity extends Activity {
                     String s=message.message();
                     if (s.contains("Content Security Policy")) {
                         for (String directive : new String[]{"img-src","connect-src","script-src","frame-src","font-src","style-src","default-src"}) {
-                            if (s.contains(directive)) { Log.w(TAG,"Policy denied "+directive); break; }
+                            if (s.contains(directive)) {
+                                String category=s.contains("http://127.0.0.1:11470/") || s.contains("http://localhost:11470/")
+                                    ? "desktop server" : s.contains("http://") ? "cleartext" :
+                                    s.contains("https://") ? "secure" : s.contains("'data:") ? "inline" : "other";
+                                Log.w(TAG,"Policy denied "+directive+" ("+category+")");
+                                break;
+                            }
                         }
                     }
                     else if (s.contains("WebAssembly")) Log.w(TAG,"WebAssembly unavailable");
