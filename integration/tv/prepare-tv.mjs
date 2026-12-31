@@ -24,11 +24,18 @@ patch('index.html',[/    <script src="\/\/www\.gstatic.*\n    <script async src=
     ['<title>Stremio - Freedom to Stream</title>','<title>HelloView TV</title><style>'+styles+'</style>']);
 patch('common/Platform/device.ts',["const isMobile = ['ios', 'android'].includes(name);","const isMobile = false;"]);
 patch('routes/Intro/Intro.js',
+    ["<div className={styles['intro-container']}>", "<div data-tv-intro=\"\" className={styles['intro-container']}>"],
+    [/<div className=\{styles\['heading-container'\]\}>[\s\S]*?(?=<div className=\{styles\['content-container'\]\}>)/,
+     '<header className="hv-tv-brand"><Image alt="Stremio" src={require("/assets/images/logo.png")} /></header>'],
     ["? queryParams.get('form') : SIGNUP_FORM,","? queryParams.get('form') : LOGIN_FORM,"],
     [/<Button className=\{classnames\(styles\['form-button'\], styles\['facebook-button'\]\)[\s\S]*?onClick=\{loginWithApple\}>[\s\S]*?<\/Button>/,
      '<div className="hv-tv-help"><b>HelloView TV</b><p>Accedi con il tuo account Stremio per ritrovare gli addon e i titoli in corso.</p><p>Usa le frecce e il tasto OK del telecomando.</p></div>']);
 // Keep the upstream login, profile and library synchronization, without a desktop shell handshake.
 patch('App/App.js',
+    ['i18n.changeLanguage(profile.settings.interfaceLanguage);',
+     "i18n.changeLanguage(profile.auth ? profile.settings.interfaceLanguage : 'it-IT');"],
+    ['}, [profile.settings, i18n, shell]);','}, [profile.auth, profile.settings, i18n, shell]);'],
+    ['services.chromecast.start();','// No remote Chromecast SDK in the packaged WebView.'],
     ['const App = () => {',`const {tv} = require('../tv-channel.mjs');
 const App = () => {`],
     ["    const locationPath = createPath(location);",`    const locationPath = createPath(location);

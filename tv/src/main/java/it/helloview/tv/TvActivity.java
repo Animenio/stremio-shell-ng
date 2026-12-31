@@ -62,6 +62,22 @@ public final class TvActivity extends Activity {
         configure(ui);
         ui.setBackgroundColor(Color.rgb(16,19,49));
         root.addView(ui,0);
+        // Fullscreen Android builds can ignore adjustResize. Reserve only the
+        // part of the window still covered by the on-screen keyboard.
+        android.graphics.Rect visible = new android.graphics.Rect();
+        int[] location = new int[2];
+        root.getViewTreeObserver().addOnGlobalLayoutListener(()->{
+            if (ui == null || root.getHeight()==0) return;
+            root.getWindowVisibleDisplayFrame(visible);
+            root.getLocationOnScreen(location);
+            int overlap = location[1]+root.getHeight()-visible.bottom;
+            int margin = overlap>root.getHeight()/5 && overlap<root.getHeight() ? overlap : 0;
+            FrameLayout.LayoutParams params=(FrameLayout.LayoutParams)ui.getLayoutParams();
+            if (params.bottomMargin!=margin) {
+                params.bottomMargin=margin;
+                ui.setLayoutParams(params);
+            }
+        });
         WebViewAssetLoader assets = new WebViewAssetLoader.Builder().addPathHandler("/",this::resource).build();
         ui.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
@@ -120,7 +136,11 @@ public final class TvActivity extends Activity {
                 // Never log application values, credentials, content URLs or page text.
                 if (message.messageLevel()==ConsoleMessage.MessageLevel.ERROR) {
                     String s=message.message();
-                    if (s.contains("Content Security Policy")) Log.w(TAG,"Policy denied a resource");
+                    if (s.contains("Content Security Policy")) {
+                        for (String directive : new String[]{"img-src","connect-src","script-src","frame-src","font-src","style-src","default-src"}) {
+                            if (s.contains(directive)) { Log.w(TAG,"Policy denied "+directive); break; }
+                        }
+                    }
                     else if (s.contains("WebAssembly")) Log.w(TAG,"WebAssembly unavailable");
                     else if (s.contains("TypeError")) Log.w(TAG,"Script type error");
                     else if (s.contains("SyntaxError")) Log.w(TAG,"Script syntax error");

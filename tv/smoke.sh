@@ -52,6 +52,11 @@ for attempt in 1 2; do
     done
     adb logcat -d -s HelloViewTV:I AndroidRuntime:E | tail -55
     adb shell input keyevent KEYCODE_DPAD_DOWN
+    if [[ "$attempt" == 1 ]]; then
+        adb shell input keyevent KEYCODE_DPAD_CENTER
+    else
+        adb shell input keyevent 111 # Dismiss keyboard, if shown.
+    fi
     sleep 3
     adb exec-out screencap -p > "tv-screen-$attempt.png"
     adb logcat -d -s HelloViewTV:I > "$RUNNER_TEMP/startup.log"
@@ -65,6 +70,6 @@ adb uninstall it.helloview.tv
 adb install -t "$1"
 adb install -t "$2"
 adb logcat -c
-timeout 240 adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log"
-adb logcat -d -s TVTest:I HelloViewTV:I AndroidRuntime:E | tail -50
+timeout 480 adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log"
+adb logcat -d -s TVTest:I HelloViewTV:I AndroidRuntime:E | tail -90
 grep -q 'OK (2 tests)' "$RUNNER_TEMP/it.log"

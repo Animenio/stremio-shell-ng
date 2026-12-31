@@ -12,6 +12,23 @@
 #app [data-tv-header] button:focus {
     background: #4147b1 !important;
 }
+#app [data-tv-intro] { justify-content: safe center; }
+.hv-tv-brand { flex: none; margin-bottom: 3rem; }
+.hv-tv-brand img { height: 5rem; }
+#app [data-tv-intro] input {
+    font-size: 1.18rem;
+    color: #fff;
+}
+#app [data-tv-intro] input::placeholder { opacity: 1; color: #cdd4ea; }
+#app [data-tv-intro] button[type=submit] {
+    color: #fff;
+    background: #5649c7;
+    border-color: #786deb;
+}
+@media (max-height: 510px) {
+    .hv-tv-brand { display: none; }
+    #app [data-tv-intro] { padding-block: 1rem; }
+}
 .hv-tv-help {
     width: 22rem;
     color: #e8e7ff;

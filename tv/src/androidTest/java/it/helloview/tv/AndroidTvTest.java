@@ -61,7 +61,7 @@ public final class AndroidTvTest {
         Log.i("TVTest","Real Core, guest, native bridge isolation and D-pad login focus passed");
     }
 
-    @Test public void networkEpisode() throws Exception {
+    @Test public void liveAddonPlaybackAndResume() throws Exception {
         // Never install into an authenticated profile. No API credentials, no fake player events.
         evaluate("""
           (async()=>{
@@ -73,16 +73,50 @@ public final class AndroidTvTest {
             if(!(await profile()).addons.some(a=>a.transportUrl===manifestUrl))
                 await core.dispatch({action:'Ctx',args:{action:'InstallAddon',args:{transportUrl:manifestUrl,manifest,flags:{}}}});
             window.manifestOk=true;
-            location.hash='#/detail/series/tt0052442/tt0052442%3A1%3A1';
           })().catch(()=>{window.networkUnavailable=true})
         """);
-        if (!waitFor("window.manifestOk || window.networkUnavailable",75) ||
-                !"true".equals(evaluate("window.manifestOk===true"))) {
-            Log.w("TVTest","Live manifest unavailable in emulator"); return;
-        }
+        assertTrue("Live manifest unavailable",waitFor("window.manifestOk || window.networkUnavailable",75)
+                && "true".equals(evaluate("window.manifestOk===true")));
         Log.i("TVTest","Addon manifest accepted in disposable guest");
+        verifyTitle("series","tt0052442","tt0052442:1:1");
+        verifyTitle("movie","tt0063350","tt0063350");
+    }
+
+    private void verifyTitle(String type, String id, String video) throws Exception {
+        evaluate("location.hash='#/detail/"+type+"/"+id+"/'+encodeURIComponent('"+video+"')");
+        play(type,0);
+        SystemClock.sleep(9000);
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        SystemClock.sleep(1200);
+        long paused = position("player",id,video);
+        assertTrue(type+" clock advanced",paused>=5000);
+        back();
+        long retained = position("meta_details",id,video);
+        Log.i("TVTest",type+" paused at "+paused+" ms, Core retained "+retained+" ms after Back");
+        assertTrue(type+" position retained",Math.abs(retained-paused)<3500);
+        play(type,retained);
+        long resumed = position("player",id,video);
+        Log.i("TVTest",type+" resumed at "+resumed+" ms on the second opening");
+        assertTrue(type+" resume point",resumed>=retained-1500 && resumed<=retained+6000);
+        back();
+    }
+
+    private long position(String model, String id, String video) throws Exception {
+        evaluate("window.position=null;core.getState('"+model+"').then(p=>{const s=p.libraryItem;"+
+            "if(s?._id==='"+id+"' && s?.state?.video_id==='"+video+"')window.position=s.state.timeOffset})");
+        assertTrue("Expected "+video+" position in "+model,waitFor("window.position>1000",8));
+        return Math.round(Double.parseDouble(evaluate("window.position")));
+    }
+
+    private void back() throws Exception {
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        assertTrue("Return to details",waitFor("!location.hash.startsWith('#/player/') && !document.querySelector('[data-tv-header]')",10));
+        SystemClock.sleep(1200);
+    }
+
+    private void play(String type,long saved) throws Exception {
         String card="Array.from(document.links).find(a=>a.textContent.includes('VixSrc (IT)') && a.hash.startsWith('#/player/'))";
-        if (!waitFor(card,45)) {Log.w("TVTest","External catalog or episode unavailable"); return;}
+        assertTrue(type+" addon source unavailable",waitFor(card,45));
         evaluate("("+card+").click()");
         assertTrue("TV player route",waitFor("document.querySelector('[data-tv-header]')",30));
         for(int i=0;i<80;i++){
@@ -92,26 +126,18 @@ public final class AndroidTvTest {
             SystemClock.sleep(300);
         }
         inst.runOnMainSync(()->assertTrue("Isolated WebView",root.getChildCount()>=4));
-        Log.i("TVTest","Real episode routed to isolated WebView");
-        SystemClock.sleep(6500);
+        Log.i("TVTest",type+" routed to isolated WebView");
+        SystemClock.sleep(6000);
+        String elapsed="Number(document.querySelector('[data-tv-header] span')?.innerText.match(/^00:([0-5][0-9]) \\//)?.[1])";
+        String positive=elapsed+">="+Math.max(2,(saved-1500)/1000);
         for(int n=0;n<2;n++) {
             inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-            if(waitFor("document.querySelector('[data-tv-header] span')?.innerText.includes(' / ')",8))break;
+            if(waitFor(positive,8)) break;
         }
-        String positive="document.querySelector('[data-tv-header] span')?.innerText.match(/^00:([0-5][1-9]|[1-5]0) /)";
-        if(waitFor(positive,8)) {
-            Log.i("TVTest","Positive provider clock");
-            SystemClock.sleep(5500);
-            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
-            evaluate("core.getState('player').then(p=>{const s=p.libraryItem?.state;window.saved=!!(s?.video_id==='tt0052442:1:1' && s.timeOffset>1000)})");
-            assertTrue("Core received real episode position",waitFor("window.saved",10));
-        } else Log.w("TVTest","No positive player time observed, playback unconfirmed");
-        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-        assertTrue("Return to episode",waitFor("!location.hash.startsWith('#/player/')",10));
-        if ("true".equals(evaluate("window.saved===true"))) {
-            evaluate("core.getState('meta_details').then(p=>{const s=p.libraryItem?.state;window.retained=!!(s?.video_id==='tt0052442:1:1' && s.timeOffset>1000)})");
-            assertTrue("Position persisted after Back",waitFor("window.retained",10));
-            Log.i("TVTest","Guest retained live episode position after Back");
-        }
+        assertTrue(type+" no real playback time observed",waitFor(positive,5));
+        int first=Integer.parseInt(evaluate(elapsed));
+        Log.i("TVTest",type+" player initially reported "+first+" s, saved "+saved+" ms");
+        if(saved>0) assertTrue(type+" real player resumed",first*1000L>=saved-2500 && first*1000L<=saved+5000);
+        assertTrue(type+" player time must increase",waitFor(elapsed+">"+first,10));
     }
 }
