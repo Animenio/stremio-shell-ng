@@ -49,8 +49,8 @@ final class TvPlayer {
         activity=owner;
         root=container;
         url=source;
-        String offset=android.net.Uri.parse(source).getQueryParameter("startAt");
-        startAt=offset==null ? 0 : Double.parseDouble(offset);
+        String resumeSeconds=android.net.Uri.parse(source).getQueryParameter("startAt");
+        startAt=resumeSeconds==null ? 0 : Double.parseDouble(resumeSeconds);
         web=new WebView(activity);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             WebViewCompat.setProfile(web,"HelloViewProvider");
