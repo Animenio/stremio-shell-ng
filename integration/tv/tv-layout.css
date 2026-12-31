@@ -1,0 +1,28 @@
+/* High-contrast focus stays visible over artwork on a TV. */
+#app :focus-visible, #app [data-tv-header] button:focus {
+    outline: 3px solid #a1eaff !important;
+    outline-offset: -3px !important;
+    box-shadow: inset 0 0 0 5px #0e162a !important;
+}
+#app [data-tv-header] {
+    box-sizing: border-box;
+    overflow: hidden;
+    white-space: nowrap;
+}
+#app [data-tv-header] button:focus {
+    background: #4147b1 !important;
+}
+.hv-tv-help {
+    width: 22rem;
+    color: #e8e7ff;
+    padding: 1.5rem;
+    border-radius: 1.2rem;
+    background: #181831;
+    line-height: 1.45;
+}
+.hv-tv-help b { font-size: 1.45rem; color: #a1eaff; }
+.hv-tv-help p { margin: 0.9rem 0 0; font-size: 1.1rem; }
+@media (max-width: 1000px) {
+    #app [data-tv-header] { gap: 5px !important; padding: 0 5px !important; }
+    #app [data-tv-header] button { padding: 8px !important; font-size: 13px !important; }
+}

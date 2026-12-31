@@ -1,0 +1,75 @@
+name: HelloView 6.0 - Android TV and Fire OS
+on:
+  push:
+    branches: [helloview-v6.0-tv]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tv-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: Stremio/stremio-web
+          ref: 6396c4ca9a843a27a15459abc8bcca665d8f59b8
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test episode identity, TV lifecycle and remote
+        run: |
+          node --test integration/authorized-embed/*.test.mjs integration/stremio-web-readonly/*.test.mjs integration/desktop/*.test.mjs integration/tv/*.test.mjs
+          javac -d "$RUNNER_TEMP" tv/src/main/java/it/helloview/tv/TvPolicy.java tv/test/TvPolicyTest.java
+          java -cp "$RUNNER_TEMP" it.helloview.tv.TvPolicyTest
+          node integration/stremio-web-readonly/apply.mjs upstream
+          node integration/tv/prepare-tv.mjs upstream
+          node --check upstream/tv-assets/provider-events.js
+      - name: Bundle original frontend and Stremio Core
+        working-directory: upstream
+        run: |
+          npm install -g pnpm@11.8.0
+          pnpm install --frozen-lockfile
+          pnpm run build --env SERVICE_WORKER_DISABLED=true
+          mkdir -p ../tv/web-assets
+          rsync -a --exclude='*.map' --exclude='service-worker.js' --exclude='workbox*' build/ ../tv/web-assets/
+          cp LICENSE.md tv-assets/provider-events.js ../tv/web-assets/
+          printf '%s\n' "https://github.com/Animenio/stremio-shell-ng/tree/$GITHUB_SHA" "https://github.com/Stremio/stremio-web/tree/$(git rev-parse HEAD)" > ../tv/web-assets/SOURCE.txt
+      - name: Assemble unsigned release and ephemeral emulator APK
+        run: |
+          python -m pip install Pillow==11.3.0
+          python tv/banner.py
+          gradle -p tv --no-daemon assembleRelease assembleDebug
+          cp tv/build/outputs/apk/release/*-unsigned.apk HelloView-TV-unsigned.apk
+          cp tv/build/outputs/apk/debug/*-debug.apk emulator.apk
+          sha256sum HelloView-TV-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HelloView-TV-unsigned
+          path: HelloView-TV-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Boot the bundled Core twice on Android with no PC service
+        run: bash tv/smoke.sh emulator.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-boot-evidence
+          path: tv-screen-*.png
+          if-no-files-found: ignore
+          retention-days: 5

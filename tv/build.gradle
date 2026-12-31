@@ -1,0 +1,34 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+android {
+    namespace 'it.helloview.tv'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'it.helloview.tv'
+        minSdk 28
+        targetSdk 35
+        versionCode 60001
+        versionName '6.0-preview.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    androidResources { noCompress += ['wasm'] }
+    sourceSets.main.assets.srcDir 'web-assets'
+    buildTypes.release { minifyEnabled false }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+tasks.register('verifyUi') {
+    doLast {
+        def required = ['index.html','provider-events.js','LICENSE.md','SOURCE.txt']
+        required.each { if (!file("web-assets/$it").isFile()) throw new GradleException("Missing $it") }
+        ['worker.js','main.js','stremio_core_web_bg.wasm'].each {
+            if (fileTree('web-assets').matching { include "**/$it" }.isEmpty()) throw new GradleException("Missing $it")
+        }
+    }
+}
+preBuild.dependsOn verifyUi
