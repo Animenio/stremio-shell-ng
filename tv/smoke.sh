@@ -7,12 +7,26 @@ command -v sdkmanager
 command -v avdmanager
 image="system-images;android-35;google_apis;x86_64"
 sdkmanager --install "emulator" "$image" > "$RUNNER_TEMP/tv-sdk.log" || { tail "$RUNNER_TEMP/tv-sdk.log"; exit 1; }
-avdmanager create avd --name hvtv --package "$image" <<< no
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+mkdir -p "$ANDROID_AVD_HOME"
+avdmanager create avd --force --name hvtv --device pixel --package "$image" --path "$ANDROID_AVD_HOME/hvtv.avd" <<< no
+test -s "$ANDROID_AVD_HOME/hvtv.avd/config.ini"
+# Some command-line tools write the index in their own preferences directory.
+if [[ ! -s "$ANDROID_AVD_HOME/hvtv.ini" ]]; then
+    printf 'avd.ini.encoding=UTF-8\npath=%s/hvtv.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/hvtv.ini"
+fi
+emulator -list-avds | grep -Fx hvtv
 if [[ ! -w /dev/kvm ]]; then sudo chown "$USER" /dev/kvm; fi
 emulator -avd hvtv -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 2560 -skin 1280x720 > "$RUNNER_TEMP/tv-avd.log" 2>&1 &
 emu=$!
 trap 'kill "$emu" 2>/dev/null || true' EXIT
-if ! timeout 240 bash -c 'adb wait-for-device; until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'; then
+booted=0
+for _ in {1..120}; do
+    if ! kill -0 "$emu" 2>/dev/null; then break; fi
+    if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then booted=1; break; fi
+    sleep 2
+done
+if [[ "$booted" != 1 ]]; then
     tail -40 "$RUNNER_TEMP/tv-avd.log"
     exit 1
 fi
@@ -46,6 +60,6 @@ done
 adb install -r -t "$1"
 adb install -t "$2"
 adb logcat -c
-adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log"
+timeout 240 adb shell am instrument -w it.helloview.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/it.log"
 adb logcat -d -s TVTest:I HelloViewTV:I AndroidRuntime:E | tail -50
 grep -q 'OK (2 tests)' "$RUNNER_TEMP/it.log"
