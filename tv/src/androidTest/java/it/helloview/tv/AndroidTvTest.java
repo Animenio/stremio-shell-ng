@@ -104,6 +104,7 @@ public final class AndroidTvTest {
         evaluate("location.hash='#/detail/"+type+"/"+id+"/'+encodeURIComponent('"+video+"')");
         play(type,0);
         SystemClock.sleep(9000);
+        if ("movie".equals(type)) verifyRecovery(id,video,position("player",id,video));
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         SystemClock.sleep(1200);
         long paused = position("player",id,video);
@@ -116,7 +117,6 @@ public final class AndroidTvTest {
         long resumed = position("player",id,video);
         Log.i("TVTest",type+" resumed at "+resumed+" ms on the second opening");
         assertTrue(type+" resume point",resumed>=retained-1500 && resumed<=retained+6000);
-        if ("movie".equals(type)) verifyRecovery(id,video,resumed);
         back();
     }
 
@@ -177,7 +177,12 @@ public final class AndroidTvTest {
         String card="Array.from(document.links).find(a=>a.textContent.includes('VixSrc (IT)') && a.hash.startsWith('#/player/'))";
         assertTrue(type+" addon source unavailable",waitFor(card,45));
         Log.i("TVTest",type+" source found");
-        assertTrue("Remote focuses VixSrc",waitFor("document.activeElement===("+card+")",10));
+        if(!waitFor("document.activeElement===("+card+")",10)){
+            Log.i("TVTest","Focus diagnostic "+evaluate("[document.activeElement?.tagName,"+
+                "document.querySelectorAll('a[data-tv-source]').length,"+
+                "document.querySelectorAll('.modal-container').length,("+card+")?.getClientRects().length]"));
+            fail("Remote focuses VixSrc");
+        }
         inst.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue("OK opened the player route",waitFor("location.hash.startsWith('#/player/')",10));
         assertTrue("TV player route",waitFor("document.querySelector('[data-tv-header]')",30));

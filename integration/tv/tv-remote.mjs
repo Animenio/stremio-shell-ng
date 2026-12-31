@@ -75,16 +75,22 @@ export function installRemote(channel) {
     }
     function settle() {
         const root=scope();
-        if(root===document || root.matches('[data-tv-header]'))return;
+        // The player is a cached route. Record it too, otherwise returning to
+        // the same detail view keeps the old timer and stale selection.
         if(root!==previousRoot || path!==location.hash){
             previousRoot=root;path=location.hash;changed=performance.now();moved=false;
         }
+        if(root===document || root.matches('[data-tv-header]'))return;
         const current=document.activeElement;
+        if(!moved && /^#\/(?:meta)?detail/.test(path) && performance.now()-changed<8500){
+            const source=Array.from(root.querySelectorAll('a[data-tv-source],a[href^="#/player/"]'))
+                .find(el=>visible(el) && (el.hasAttribute('data-tv-source') || el.textContent.includes('VixSrc (IT)')));
+            if(source){
+                if(current!==source)select(source);
+                return;
+            }
+        }
         if(root.contains(current) && visible(current) && current!==document.body) {
-            if(moved || performance.now()-changed>8500 || current.matches('input,textarea,[data-tv-source],[data-tv-link]'))return;
-            if(!/^#\/(?:meta)?detail/.test(path))return;
-            const source=root.querySelector('[data-tv-source]');
-            if(visible(source))select(source);
             return;
         }
         const options=candidates(root);
@@ -101,6 +107,7 @@ export function installRemote(channel) {
     new MutationObserver(later).observe(document.getElementById('app'),{childList:true,subtree:true});
     addEventListener('hashchange',later);
     channel.focusRoute=()=>{
+        if(path!==location.hash){path=location.hash;changed=performance.now();moved=false;}
         later();
         for(const ms of [600,1950,4800])setTimeout(settle,ms);
     };

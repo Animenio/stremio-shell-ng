@@ -47,6 +47,7 @@ final class TvPlayer {
         this.generation=generation;
         pendingPlay=resume;
         activity=owner;
+        diagnostic(resume ? "Resume requested" : "Waiting for user");
         root=container;
         url=source;
         String resumeSeconds=android.net.Uri.parse(source).getQueryParameter("startAt");
@@ -114,6 +115,10 @@ final class TvPlayer {
     }
     boolean isFull(){return full;}
     boolean requestedStart(){return playAfterRecovery;}
+    private void diagnostic(String message){
+        if(generation>0 && (activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
+            android.util.Log.i("TVTest",message);
+    }
     boolean headerActive(){return header;}
     private void reportGone(){
         if (closed || gone || suspended) return;
@@ -153,6 +158,7 @@ final class TvPlayer {
                     duration<=0 || duration>172800 || time<0 || time>duration) return;
             if (kind.equals("timeupdate") && time>0) primed=true;
             if (TvPolicy.playing(kind,time,startAt)) {
+                if(!started)diagnostic("Confirmed playback: "+kind);
                 started=true;
                 cancelStart();
             }
@@ -201,6 +207,7 @@ final class TvPlayer {
                 !web.isShown() || !url.equals(web.getUrl())) {cancelStart(); return;}
         if (startStep>=3) {cancelStart(); return;}
         startStep++;
+        diagnostic(primed ? "Start on preloaded player" : "Start on poster");
         if (primed && startStep==1) togglePlayback();
         else TvCursor.tap(web,web.getWidth()/2f,web.getHeight()/2f);
         if (pendingPlay) web.postDelayed(advance,startStep==1?2200:850);
