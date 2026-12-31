@@ -1,7 +1,7 @@
 [Setup]
 AppId=HelloViewDesktop.Animenio
 AppName=HelloView
-AppVersion=5.0-preview.1
+AppVersion=5.0-preview.2
 AppPublisher=Animenio
 AppPublisherURL=https://github.com/Animenio/stremio-shell-ng
 DefaultDirName={localappdata}\Programs\HelloView

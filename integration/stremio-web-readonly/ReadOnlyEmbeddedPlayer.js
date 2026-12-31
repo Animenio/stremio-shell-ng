@@ -93,14 +93,19 @@ function EmbeddedFrame({ fixture, player, callbacks, activeKey }) {
             if (page) page.close();
             else frame.src = 'about:blank';
         };
+        let exiting = false;
         const exit = event => {
             event.preventDefault();
+            if (exiting) return;
+            exiting = true;
             stop();
-            // Same action used by useModelState on unmount. Give the worker
-            // time to store the latest real position before the native quit.
-            transport.dispatch({action:'Unload'}, 'player')
+            // Wait for Unload and a subsequent round trip through Core before
+            // quitting. Keep the same bounded fallback as the native tray.
+            const quit = () => window.chrome.webview.postMessage(JSON.stringify({id:1,args:['quit']}));
+            const fallback = window.setTimeout(quit, 2000);
+            Promise.resolve().then(() => transport.dispatch({action:'Unload'}, 'player'))
                 .then(() => transport.getState('ctx'))
-                .finally(() => window.chrome.webview.postMessage(JSON.stringify({id:1,args:['quit']})));
+                .finally(() => { window.clearTimeout(fallback); quit(); });
         };
         window.addEventListener('helloview-exit', exit);
         window.addEventListener('pagehide', stop);
@@ -143,6 +148,7 @@ function ReadOnlyEmbeddedPlayer({ params, fixture, addons }) {
     const goBack = useGoBack();
     const navigate = useNavigate();
     const { shell } = usePlatform();
+    const quitOnClose = useProfile().settings?.quitOnClose;
     const root = React.useRef(null);
     const [fullscreen, setFullscreen] = React.useState(false);
     const [retry, setRetry] = React.useState(0);
@@ -167,7 +173,10 @@ function ReadOnlyEmbeddedPlayer({ params, fixture, addons }) {
             e.preventDefault();
             e.stopImmediatePropagation();
         };
-        const visibility = ({visible}) => { if (!visible) goBack(); };
+        const visibility = ({visible, visibility}) => {
+            // Keep the exit listener mounted while App handles quitOnClose.
+            if (!visible && !(quitOnClose && visibility === 0)) goBack();
+        };
         shell.on('win-visibility-changed',visibility);
         window.addEventListener('keydown',key,true);
         document.addEventListener('fullscreenchange',changed);
@@ -176,7 +185,7 @@ function ReadOnlyEmbeddedPlayer({ params, fixture, addons }) {
             window.removeEventListener('keydown',key,true);
             document.removeEventListener('fullscreenchange',changed);
         };
-    }, [routeActive, goBack, shell.on, shell.off, toggleFull]);
+    }, [routeActive, goBack, shell.on, shell.off, toggleFull, quitOnClose]);
     if (!routeActive) return null;
     return (
         <section ref={root} style={{ position: 'fixed', inset: 0, background: '#101316', color: '#edf2f4', zIndex: 5 }}>

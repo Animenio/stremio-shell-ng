@@ -54,6 +54,14 @@ test('the rendered provider frame sends only the application origin and keeps co
     assert.match(html, /<iframe[^>]+referrerpolicy="origin"/i);
     assert.match(html, /sandbox="allow-scripts allow-same-origin"/);
     assert.doesNotMatch(html, /allow-popups|allow-top-navigation/);
+    const DirectFrame = new Function('require','module','globalThis',code+'\nreturn EmbeddedFrame;')(
+        (name:string)=>contexts[name] ?? {}, {}, {helloViewDirect:true});
+    const isolated = renderToStaticMarkup(React.createElement(DirectFrame, {
+        fixture:{kind:'linked',externalUrl,id:'tt0133093',videoId:'tt0133093'},
+        player:{selected:{stream:{externalUrl}}},
+    }));
+    assert.doesNotMatch(isolated, /<iframe|vixsrc\.to/i);
+    assert.match(isolated, /In attesa del player/);
 });
 const player = '#/player/'+['encoded',LINK_MANIFEST,'https://metadata.example/manifest.json',
     'movie','tt0133093','tt0133093'].map(encodeURIComponent).join('/');

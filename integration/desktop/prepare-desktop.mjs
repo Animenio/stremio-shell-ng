@@ -11,6 +11,15 @@ function replace(path, needle, replacement) {
   if (old.split(needle).length !== 2) throw new Error('Unexpected upstream overlay: ' + path);
   writeFileSync(file, old.replace(needle, replacement));
 }
+// With quitOnClose the desktop App used to quit while the Player's
+// asynchronous Unload was still queued. Share the tray's exit handshake.
+replace('src/App/App.js',
+  "if (profile.settings?.quitOnClose && shell.state.windowClosed) {\n            shell.send('quit');\n        }",
+  `if (profile.settings?.quitOnClose && shell.state.windowClosed) {
+            if (window.dispatchEvent(new Event('helloview-exit', { cancelable: true }))) {
+                shell.send('quit');
+            }
+        }`);
 replace('src/routes/Player/ReadOnlyEmbeddedPlayer.js',
   'const fixture = identifyLinked(params, decoded, profile.addons) ?? identifyDemo(params, decoded);',
   `const fixture = (${desktop}) ? identifyLinked(params, decoded, profile.addons) : null;`);

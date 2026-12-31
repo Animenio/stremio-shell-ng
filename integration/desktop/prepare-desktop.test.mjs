@@ -10,6 +10,7 @@ const patch = fileURLToPath(new URL('./prepare-desktop.mjs', import.meta.url));
 test('Desktop overlay excludes test routes and leaves native platform/IPC unchanged', () => {
     const root = mkdtempSync(join(tmpdir(), 'helloview-desktop-'));
     const files = {
+        'src/App/App.js': "if (profile.settings?.quitOnClose && shell.state.windowClosed) {\n            shell.send('quit');\n        }",
         'src/routes/Player/ReadOnlyEmbeddedPlayer.js':
             'const fixture = identifyLinked(params, decoded, profile.addons) ?? identifyDemo(params, decoded);',
         'src/routes/Details/Streams/useStreamPlay.ts':
@@ -27,6 +28,11 @@ test('Desktop overlay excludes test routes and leaves native platform/IPC unchan
         for (const [file, text] of Object.entries(files)) {
             const result = readFileSync(join(root,file),'utf8');
             if (file.includes('Platform') || file === 'src/index.js') assert.equal(result,text);
+            else if (file === 'src/App/App.js') {
+                assert.match(result, /helloview-exit/);
+                assert.match(result, /cancelable: true/);
+                assert.match(result, /if \(.*dispatchEvent.*\) \{\s+shell.send\('quit'\)/);
+            }
             else if (file.includes('ShellOpenHandler')) {
                 assert.match(result, /helloview-desktop-core-state/);
                 assert.match(result, /streamingServer.settings\?\.type/);

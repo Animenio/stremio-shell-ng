@@ -15,7 +15,8 @@ Usa solo contenuti che sei autorizzato a vedere e incorporare.
    `https://helloview.onrender.com/manifest.json` nella normale schermata Addon.
 5. Apri un titolo o un episodio e scegli **VixSrc (IT)**. Anche se l'addon
    indica «Riproduci nel browser», il player si apre dentro HelloView.
-   Premi Play e controlla che il contatore in alto avanzi. Usa i comandi del player
+   Premi Play e controlla che il contatore in alto avanzi. Se il triangolo
+   resta visibile dopo il primo clic, premi di nuovo Play. Usa i comandi del player
    e **Indietro** per tornare alla scheda. Precedente e Successivo aprono le sorgenti
    dell'episodio adiacente quando i metadati lo consentono.
 
@@ -37,6 +38,13 @@ verifica SHA256SUMS.txt prima di avviare i file.
 4. Sul secondo dispositivo aggiorna la libreria e confronta titolo, episodio e posizione
    prima di riprodurre. Il ritorno sullo stesso PC verifica soltanto la persistenza locale.
    Il secondo dispositivo deve avere un client compatibile per incorporare il player.
+
+Nella prova Windows con un film e l'addon reale, la posizione è stata recuperata
+sia dopo **Indietro** sia dopo **Alt+F4** dal player in pausa con l'opzione di
+uscita alla chiusura attiva. In questo caso la shell attende lo scaricamento
+del modello Player prima di terminare. Il tempo mostrato dal provider può
+differire di un secondo da quello ricevuto. La prova non copre le serie,
+un arresto forzato o la sincronizzazione tra dispositivi.
 
 ## Ambito e limiti
 
