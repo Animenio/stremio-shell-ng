@@ -53,9 +53,10 @@ export function createTvChannel(port,{later=setTimeout,cancel=clearTimeout}={}) 
                         floor = latest?.timeMs ?? Math.round(Number(next.searchParams.get('startAt')) * 1000);
                         if (floor>0) next.searchParams.set('startAt',(floor/1000).toFixed(3));
                         else next.searchParams.delete('startAt');
+                        const resume=latest !== null && latest.paused !== true && latest.timeMs>0;
+                        next.searchParams.set('autoplay',String(resume));
                         generation++;
-                        post({op:'open',url:next.href,id,top:measure(),generation,
-                            resume:latest !== null && latest.paused !== true && latest.timeMs>0});
+                        post({op:'open',url:next.href,id,top:measure(),generation,resume});
                     },generation===0 ? 1400 : 4000);
                 },
                 signal(data,version) {

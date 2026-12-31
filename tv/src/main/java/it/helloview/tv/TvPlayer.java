@@ -81,7 +81,9 @@ final class TvPlayer {
                 if (!early) v.evaluateJavascript(listener,null);
                 if (!ready) {
                     ready=true;
-                    if (pendingPlay) web.postDelayed(advance,2200);
+                    // Page load is earlier than the provider's interactive poster.
+                    // Give its supported autoplay option time to start first.
+                    if (pendingPlay) web.postDelayed(advance,generation>0 ? 6000 : 1100);
                 }
             }
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest req,WebResourceResponse res){
@@ -120,12 +122,13 @@ final class TvPlayer {
             android.util.Log.i("TVTest",message);
     }
     boolean headerActive(){return header;}
-    private void reportGone(){
+    private void reportGone(){recover(false);}
+    private void recover(boolean stalled){
         if (closed || gone || suspended) return;
         gone=true;
         playAfterRecovery=pendingPlay;
         cancelStart();
-        if (generation<2)activity.toast("Errore 410 · Ricarico il lettore");
+        if (generation<2)activity.toast(stalled ? "Ripresa in attesa · Ultimo tentativo" : "Errore 410 · Ricarico il lettore");
         activity.signal(this,null);
     }
 
@@ -205,12 +208,16 @@ final class TvPlayer {
     private void advanceStart() {
         if (closed || suspended || started || gone || !pendingPlay || !ready || header || pointer ||
                 !web.isShown() || !url.equals(web.getUrl())) {cancelStart(); return;}
-        if (startStep>=3) {cancelStart(); return;}
+        if (startStep>=3) {
+            if (generation==1) recover(true);
+            else cancelStart();
+            return;
+        }
         startStep++;
         diagnostic(primed ? "Start on preloaded player" : "Start on poster");
         if (primed && startStep==1) togglePlayback();
         else TvCursor.tap(web,web.getWidth()/2f,web.getHeight()/2f);
-        if (pendingPlay) web.postDelayed(advance,startStep==1?2200:850);
+        if (pendingPlay) web.postDelayed(advance,startStep==3 && generation==1 ? 4200 : startStep==1?2200:850);
     }
     private void play() {
         if (suspended || closed) return;

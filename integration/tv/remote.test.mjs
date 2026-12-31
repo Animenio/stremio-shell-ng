@@ -73,6 +73,7 @@ test('410 keeps the confirmed offset, ignores old generations and stops after tw
     const reload=sent.at(-1);
     assert.equal(reload.generation,1);
     assert.equal(reload.resume,true);
+    assert.equal(new URL(reload.url).searchParams.get('autoplay'),'true');
     assert.equal(new URL(reload.url).searchParams.get('startAt'),'417.000');
     for (const [generation,time] of [[0,430],[1,0],[1,416],[1,417]]) signal('event','episode',generation,{currentTime:time});
     assert.deepEqual(seen,[417]);
@@ -89,6 +90,9 @@ test('a late 410 cannot restart after Back or background and a paused player sta
         else if(op!=='pause')signal(op);
         run();
         assert.equal(sent.filter(m=>m.op==='open').length,op==='pause'?2:1);
-        if(op==='pause')assert.equal(sent.at(-1).resume,false);
+        if(op==='pause'){
+            assert.equal(sent.at(-1).resume,false);
+            assert.equal(new URL(sent.at(-1).url).searchParams.get('autoplay'),'false');
+        }
     }
 });
